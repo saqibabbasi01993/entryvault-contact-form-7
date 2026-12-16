@@ -565,7 +565,8 @@ class EVCF7_Admin {
 			},
 			ARRAY_FILTER_USE_KEY
 		);
-		$cfdb7_id = isset( $entry->fields['_cfdb7_id'] ) ? absint( $entry->fields['_cfdb7_id'] ) : 0;
+		$cfdb7_id    = isset( $entry->fields['_cfdb7_id'] ) ? absint( $entry->fields['_cfdb7_id'] ) : 0;
+		$mail_status = isset( $entry->fields['_mail_status'] ) ? $entry->fields['_mail_status'] : 'mail_sent';
 
 		/*
 		 * Admin notices from OTHER plugins (e.g. license warnings) are injected
@@ -679,11 +680,28 @@ class EVCF7_Admin {
 						</div>
 
 						<div style="padding:0;">
+							<?php if ( 'mail_failed' === $mail_status ) : ?>
+								<div style="padding:10px 16px;background:#fff3cd;border-bottom:1px solid #ffc107;">
+									<div style="font-size:11px;font-weight:600;color:#856404;display:flex;align-items:center;gap:5px;">
+										<span style="font-size:14px;">⚠</span>
+										<?php esc_html_e( 'Email delivery failed — entry was saved anyway.', 'entryvault-contact-form-7' ); ?>
+									</div>
+								</div>
+							<?php endif; ?>
 							<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
-								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Status', 'entryvault-contact-form-7' ); ?></div>
+								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Read Status', 'entryvault-contact-form-7' ); ?></div>
 								<div style="display:inline-flex;align-items:center;gap:5px;">
 									<span style="width:7px;height:7px;border-radius:50%;background:<?php echo 'read' === $entry->status ? '#00a32a' : '#d63638'; ?>;flex-shrink:0;"></span>
 									<span style="font-size:13px;font-weight:600;color:#1d2327;"><?php echo esc_html( ucfirst( $entry->status ) ); ?></span>
+								</div>
+							</div>
+							<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
+								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Mail Status', 'entryvault-contact-form-7' ); ?></div>
+								<div style="display:inline-flex;align-items:center;gap:5px;">
+									<span style="width:7px;height:7px;border-radius:50%;background:<?php echo 'mail_sent' === $mail_status ? '#00a32a' : '#f0ad05'; ?>;flex-shrink:0;"></span>
+									<span style="font-size:13px;font-weight:600;color:#1d2327;">
+										<?php echo 'mail_sent' === $mail_status ? esc_html__( 'Delivered', 'entryvault-contact-form-7' ) : esc_html__( 'Failed', 'entryvault-contact-form-7' ); ?>
+									</span>
 								</div>
 							</div>
 

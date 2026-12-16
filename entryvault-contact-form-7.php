@@ -3,11 +3,11 @@
  * Plugin Name:       EntryVault for Contact Form 7
  * Plugin URI:        https://skfreelancers.com/
  * Description:       Capture, manage, view, and export Contact Form 7 submissions. Includes CFDB7-compatible import/export, full-text search, date filters, pagination, bulk delete, REST API, and analytics dashboard. EntryVault is an independent third-party plugin and is not affiliated with or endorsed by the Contact Form 7 project.
- * Version:           1.4.1
+ * Version:           1.4.2
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Requires Plugins:  contact-form-7
- * Author:            SKFreelancers
+ * Author:            Saqib K.
  * Author URI:        https://skfreelancers.com
  * License:           GPL v2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EVCF7_VERSION',       '1.4.1' );
+define( 'EVCF7_VERSION',       '1.4.2' );
 define( 'EVCF7_PLUGIN_DIR',    plugin_dir_path( __FILE__ ) );
 define( 'EVCF7_PLUGIN_URL',    plugin_dir_url( __FILE__ ) );
 define( 'EVCF7_PLUGIN_FILE',   __FILE__ );

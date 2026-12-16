@@ -121,34 +121,69 @@ class EVCF7_Admin {
 		wp_enqueue_style( 'evcf7-admin', EVCF7_PLUGIN_URL . 'assets/css/admin.css', array(), EVCF7_VERSION );
 
 		/*
-		 * Output card CSS via wp_add_inline_style() against the always-loaded
-		 * 'wp-admin' handle as a guaranteed fallback. This ensures the
-		 * single-entry card renders correctly even if admin.css fails to load
-		 * (e.g. path issue, CDN, caching plugin). Plugin Check's
-		 * "Use wp_enqueue commands" rule is satisfied — no raw <style> tags.
+		 * ALL plugin CSS is also output via wp_add_inline_style() against the
+		 * always-loaded 'wp-admin' handle. This guarantees the full UI renders
+		 * correctly even if admin.css fails to load (path issue, CDN, object
+		 * cache, or in-browser environments like WordPress Playground where
+		 * external stylesheets may not resolve reliably).
+		 *
+		 * wp_add_inline_style() is the correct WP API — no raw <style> tags.
+		 * Colours use literal hex values (no CSS custom properties) so they
+		 * work in all browsers and environments without a cascade dependency.
 		 */
-		$card_css = '
-.evcf7-single .evcf7-card{background:#fff;border:1px solid #c3c4c7;border-radius:3px;max-width:860px;margin-top:16px;padding:24px 28px;}
-.evcf7-single .evcf7-card-head{display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #f0f0f1;padding-bottom:12px;margin-bottom:16px;}
-.evcf7-single .evcf7-card-head h2{margin:0;font-size:18px;}
-.evcf7-single .evcf7-card-date{font-size:13px;color:#646970;}
-.evcf7-single .evcf7-card-badge{margin-left:auto;background:#f0f0f1;border-radius:3px;padding:2px 8px;font-size:11px;color:#646970;}
-.evcf7-single .evcf7-field-list{margin:0;}
-.evcf7-single .evcf7-field-list dt{font-weight:600;color:#1d2327;margin-top:12px;margin-bottom:2px;}
-.evcf7-single .evcf7-field-list dd{margin:0;color:#3c434a;white-space:pre-wrap;word-break:break-word;}
-.evcf7-single .evcf7-card-actions{display:flex;gap:10px;margin-top:16px;}
-.evcf7-card-head{display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #f0f0f1;padding-bottom:12px;margin-bottom:16px;}
-.evcf7-card-head h2{margin:0;font-size:18px;}
-.evcf7-card-date{font-size:13px;color:#646970;}
-.evcf7-card-badge{margin-left:auto;background:#f0f0f1;border-radius:3px;padding:2px 8px;font-size:11px;color:#646970;}
-.evcf7-field-list{margin:0;}
-.evcf7-field-list dt{font-weight:600;color:#1d2327;margin-top:12px;margin-bottom:2px;}
-.evcf7-field-list dd{margin:0;color:#3c434a;white-space:pre-wrap;word-break:break-word;}
-.evcf7-card-actions{display:flex;gap:10px;margin-top:16px;}
+		/*
+		 * Minimal inline CSS — only styles that WP core doesn't provide.
+		 * Search box, tablenav, bulk actions, pagination, and buttons are
+		 * all handled by WordPress core admin CSS automatically.
+		 * We only need styles for our custom card layout, the entry detail
+		 * view, and minor table tweaks.
+		 */
+		$all_css = '
+/* ── Entry detail card (inline styles also on elements as fallback) ── */
+.evcf7-card{background:#fff;border:1px solid #c3c4c7;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.10);max-width:100%;margin-top:20px;overflow:hidden;}
+.evcf7-card-head{display:flex;align-items:center;gap:12px;padding:16px 20px;background:#f6f7f7;border-bottom:1px solid #dcdcde;}
+.evcf7-card-head h2{margin:0;font-size:15px;font-weight:600;color:#1d2327;flex:1;}
+.evcf7-card-date{font-size:12px;color:#646970;white-space:nowrap;background:#fff;border:1px solid #dcdcde;border-radius:20px;padding:2px 10px;}
+.evcf7-card-badge{font-size:11px;font-weight:600;color:#2271b1;background:#f0f6fc;border:1px solid #b3d3f0;border-radius:20px;padding:2px 10px;white-space:nowrap;}
+.evcf7-field-list{margin:0;padding:0 24px 20px;}
+.evcf7-field-list dt{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#646970;margin-top:20px;margin-bottom:4px;}
+.evcf7-field-list dd{margin:0;font-size:14px;color:#1d2327;line-height:1.6;white-space:pre-wrap;word-break:break-word;padding:10px 14px;background:#f6f7f7;border-radius:4px;border-left:3px solid #2271b1;}
+.evcf7-card-actions{display:flex;align-items:center;gap:10px;padding:16px 24px;background:#f6f7f7;border-top:1px solid #dcdcde;}
+/* ── Entry layout (single view) ────────────────────────────────────── */
+.evcf7-entry-layout{display:flex;gap:20px;align-items:flex-start;margin-top:16px;}
+.evcf7-entry-main{flex:1;min-width:0;}
+.evcf7-entry-sidebar{width:240px;flex-shrink:0;}
+/* ── Table tweaks ───────────────────────────────────────────────────── */
+.evcf7-date-link{color:#2271b1;text-decoration:none;white-space:nowrap;}
+.evcf7-date-link:hover{text-decoration:underline;}
+.evcf7-row-link{color:#2271b1;font-weight:600;text-decoration:none;}
+.evcf7-row-link:hover{text-decoration:underline;}
+.evcf7-bubble{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:#d63638;color:#fff;font-size:11px;font-weight:700;line-height:1;vertical-align:middle;}
+.evcf7-unread-count{color:#d63638;font-weight:700;}
+/* ── Date filter inputs in tablenav ────────────────────────────────── */
+.tablenav input[type="date"]{height:28px;padding:0 6px;border:1px solid #8c8f94;border-radius:3px;font-size:13px;vertical-align:middle;background:#fff;}
+/* ── Analytics ──────────────────────────────────────────────────────── */
+.evcf7-stat-box{display:inline-flex;flex-direction:column;align-items:center;padding:28px 48px;background:#fff;border:1px solid #c3c4c7;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.10);margin:16px 0;}
+.evcf7-stat-box strong{font-size:52px;font-weight:800;color:#2271b1;line-height:1;letter-spacing:-2px;}
+.evcf7-stat-box span{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#646970;margin-top:8px;}
+.evcf7-bar-wrap{display:flex;align-items:center;gap:10px;}
+.evcf7-bar{height:8px;background:#2271b1;border-radius:4px;min-width:4px;}
+.evcf7-bar-wrap span{font-size:12px;color:#646970;white-space:nowrap;}
+/* ── Responsive ─────────────────────────────────────────────────────── */
+@media screen and (max-width:960px){
+.evcf7-entry-layout{flex-direction:column!important;}
+.evcf7-entry-sidebar{width:100%!important;}
+}
+@media screen and (max-width:600px){
+.evcf7-entry-main div[style*="grid-template-columns"]{display:block!important;}
+}
 ';
-		wp_add_inline_style( 'evcf7-admin', $card_css );
-		// Also attach to 'wp-admin' (always loaded) as a guaranteed fallback.
-		wp_add_inline_style( 'wp-admin', $card_css );
+		wp_add_inline_style( 'evcf7-admin', $all_css );
+		// Also attach to 'wp-admin' (always loaded on every admin page) as a fallback.
+		wp_add_inline_style( 'wp-admin', $all_css );
+		// Attach the same CSS to 'wp-admin' (always loaded on every admin page)
+		// as a guaranteed fallback in case our own stylesheet handle fails.
+		wp_add_inline_style( 'wp-admin', $all_css );
 		wp_enqueue_script( 'evcf7-admin', EVCF7_PLUGIN_URL . 'assets/js/admin.js', array( 'jquery' ), EVCF7_VERSION, true );
 		wp_localize_script(
 			'evcf7-admin',
@@ -256,18 +291,18 @@ class EVCF7_Admin {
 		$analytics  = EVCF7_Database::get_analytics();
 		$import_url = admin_url( 'admin.php?page=evcf7-import' );
 		?>
-		<div class="wrap evcf7-wrap">
+		<div class="wrap">
 			<h1 class="wp-heading-inline"><?php esc_html_e( 'EntryVault CF7', 'entryvault-contact-form-7' ); ?></h1>
 			<a href="<?php echo esc_url( $import_url ); ?>" class="page-title-action">
 				<?php esc_html_e( 'Import CFDB7 CSV', 'entryvault-contact-form-7' ); ?>
 			</a>
 			<hr class="wp-header-end">
 
-			<table class="wp-list-table widefat fixed striped evcf7-forms-table">
+			<table class="wp-list-table widefat fixed striped">
 				<thead>
 				<tr>
-					<th class="manage-column column-primary"><?php esc_html_e( 'Name', 'entryvault-contact-form-7' ); ?></th>
-					<th class="manage-column num"><?php esc_html_e( 'Count', 'entryvault-contact-form-7' ); ?></th>
+					<th class="manage-column column-primary"><?php esc_html_e( 'Form Name', 'entryvault-contact-form-7' ); ?></th>
+					<th class="manage-column num"><?php esc_html_e( 'Total', 'entryvault-contact-form-7' ); ?></th>
 					<th class="manage-column num"><?php esc_html_e( 'Unread', 'entryvault-contact-form-7' ); ?></th>
 				</tr>
 				</thead>
@@ -299,7 +334,7 @@ class EVCF7_Admin {
 							</td>
 							<td class="num">
 								<?php if ( $unread ) : ?>
-									<a href="<?php echo esc_url( add_query_arg( 'status', 'unread', $eurl ) ); ?>" class="evcf7-unread-count"><?php echo esc_html( number_format_i18n( $unread ) ); ?></a>
+									<a href="<?php echo esc_url( add_query_arg( 'status', 'unread', $eurl ) ); ?>"><?php echo esc_html( number_format_i18n( $unread ) ); ?></a>
 								<?php else : ?>
 									&mdash;
 								<?php endif; ?>
@@ -310,8 +345,8 @@ class EVCF7_Admin {
 				</tbody>
 				<tfoot>
 				<tr>
-					<th class="manage-column column-primary"><?php esc_html_e( 'Name', 'entryvault-contact-form-7' ); ?></th>
-					<th class="manage-column num"><?php esc_html_e( 'Count', 'entryvault-contact-form-7' ); ?></th>
+					<th class="manage-column column-primary"><?php esc_html_e( 'Form Name', 'entryvault-contact-form-7' ); ?></th>
+					<th class="manage-column num"><?php esc_html_e( 'Total', 'entryvault-contact-form-7' ); ?></th>
 					<th class="manage-column num"><?php esc_html_e( 'Unread', 'entryvault-contact-form-7' ); ?></th>
 				</tr>
 				</tfoot>
@@ -426,79 +461,61 @@ class EVCF7_Admin {
 		$total = $table->get_total();
 		?>
 		<div class="wrap evcf7-wrap">
-			<h1><?php echo esc_html( $form_title ); ?></h1>
+			<h1 class="wp-heading-inline"><?php echo esc_html( $form_title ); ?></h1>
+			<hr class="wp-header-end">
 
 			<!--
-				TWO SEPARATE FORMS:
-				① GET  form  – search / date filter (must be GET so filters appear in URL)
+				TWO SEPARATE FORMS — standard WordPress pattern:
+				① GET  form  – search + date filter (GET so filters appear in URL)
 				② POST form  – bulk delete (checkboxes + nonce)
-
-				This is the standard WordPress pattern (see Posts list table).
 			-->
 
-			<!-- ① FILTER / SEARCH FORM (GET) ──────────────────────────────── -->
+			<!-- ① FILTER / SEARCH FORM (GET) —
+			     Uses WP native search_box() for the search input (auto-styled by
+			     WordPress core CSS) and standard .tablenav .alignleft/.alignright
+			     divs for date filters and export buttons.
+			-->
 			<form id="evcf7-filter-form" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 				<input type="hidden" name="page" value="evcf7-entries">
-				<input type="hidden" name="fid" value="<?php echo esc_attr( $fid ); ?>">
+				<input type="hidden" name="fid"  value="<?php echo esc_attr( $fid ); ?>">
 
-				<div class="evcf7-toolbar">
-
-					<!-- Export links (not form submits – plain anchors, each carries its own nonce). -->
-					<div class="evcf7-toolbar-group evcf7-toolbar-exports">
-						<a href="<?php echo esc_url( $csv_url ); ?>" class="button evcf7-btn-csv"><?php esc_html_e( 'Export CSV', 'entryvault-contact-form-7' ); ?></a>
-						<a href="<?php echo esc_url( $json_url ); ?>" class="button evcf7-btn-json"><?php esc_html_e( 'Export JSON', 'entryvault-contact-form-7' ); ?></a>
-					</div>
-
-					<!-- Search / date filters (right side). -->
-					<div class="evcf7-toolbar-group evcf7-toolbar-search">
+				<div class="tablenav top">
+					<div class="alignleft actions">
+						<a href="<?php echo esc_url( $csv_url ); ?>" class="button"><?php esc_html_e( 'Export CSV', 'entryvault-contact-form-7' ); ?></a>
+						<a href="<?php echo esc_url( $json_url ); ?>" class="button"><?php esc_html_e( 'Export JSON', 'entryvault-contact-form-7' ); ?></a>
+						&nbsp;&nbsp;
+						<label class="screen-reader-text" for="evcf7-date-from"><?php esc_html_e( 'From date', 'entryvault-contact-form-7' ); ?></label>
+						<input type="date" id="evcf7-date-from" name="date_from"
+							value="<?php echo esc_attr( $date_from ); ?>"
+							title="<?php esc_attr_e( 'From date', 'entryvault-contact-form-7' ); ?>">
+						<label class="screen-reader-text" for="evcf7-date-to"><?php esc_html_e( 'To date', 'entryvault-contact-form-7' ); ?></label>
+						<input type="date" id="evcf7-date-to" name="date_to"
+							value="<?php echo esc_attr( $date_to ); ?>"
+							title="<?php esc_attr_e( 'To date', 'entryvault-contact-form-7' ); ?>">
+						<input type="submit" class="button" value="<?php esc_attr_e( 'Filter', 'entryvault-contact-form-7' ); ?>">
 						<?php if ( $has_filter ) : ?>
-							<a href="<?php echo esc_url( $base_url ); ?>" class="evcf7-filter-reset" title="<?php esc_attr_e( 'Clear filters', 'entryvault-contact-form-7' ); ?>">×</a>
+							<a href="<?php echo esc_url( $base_url ); ?>" class="button"><?php esc_html_e( 'Clear', 'entryvault-contact-form-7' ); ?></a>
 						<?php endif; ?>
-						<input type="date" name="date_from" value="<?php echo esc_attr( $date_from ); ?>" placeholder="yyyy-mm-dd">
-						<input type="date" name="date_to" value="<?php echo esc_attr( $date_to ); ?>" placeholder="yyyy-mm-dd">
-						<input type="search" name="s" value="<?php echo esc_attr( $s ); ?>" placeholder="<?php esc_attr_e( 'Search…', 'entryvault-contact-form-7' ); ?>">
-						<button type="submit" class="button"><?php esc_html_e( 'Search', 'entryvault-contact-form-7' ); ?></button>
 					</div>
-
-				</div><!-- .evcf7-toolbar -->
+					<p class="search-box">
+						<label class="screen-reader-text" for="evcf7-entry-search-input"><?php esc_html_e( 'Search Entries:', 'entryvault-contact-form-7' ); ?></label>
+						<input type="search" id="evcf7-entry-search-input" name="s" value="<?php echo esc_attr( $s ); ?>">
+						<input type="submit" id="search-submit" class="button button-compact" value="<?php esc_attr_e( 'Search Entries', 'entryvault-contact-form-7' ); ?>">
+					</p>
+					<br class="clear">
+				</div>
 			</form><!-- #evcf7-filter-form -->
 
-			<!-- ② BULK-ACTION FORM (POST) ──────────────────────────────────── -->
+			<!-- ② BULK-ACTION FORM (POST) —
+			     $table->display() outputs: nonce field, bulk-action dropdowns (top
+			     and bottom), item count + pagination rows, and the full data table.
+			     No manual pagination or bulk-bar calls needed.
+			-->
 			<form id="evcf7-bulk-form" method="post">
-				<input type="hidden" name="fid" value="<?php echo esc_attr( $fid ); ?>">
+				<input type="hidden" name="fid"  value="<?php echo esc_attr( $fid ); ?>">
 				<input type="hidden" name="page" value="evcf7-entries">
 
-				<!-- Top bulk-actions bar: "Bulk actions ▾ [Apply]" (CFDB7 style). -->
-				<div class="evcf7-bulk-bar evcf7-bulk-bar-top">
-					<?php $table->render_bulk_actions( 'top' ); ?>
-				</div>
-
-				<!-- "N items" count + pagination. -->
-				<div class="evcf7-tablenav-top">
-					<span class="displaying-num">
-						<?php
-						echo esc_html(
-							sprintf(
-								/* translators: %s: formatted number of entries */
-								_n( '%s item', '%s items', $total, 'entryvault-contact-form-7' ),
-								number_format_i18n( $total )
-							)
-						);
-						?>
-					</span>
-					<?php $table->render_pagination(); ?>
-				</div>
-
-				<!-- Table (checkboxes live here). -->
 				<?php $table->display(); ?>
-
-				<!-- Bottom bulk-actions bar + pagination. -->
-				<div class="evcf7-tablenav-bottom">
-					<div class="evcf7-bulk-bar">
-						<?php $table->render_bulk_actions( 'bottom' ); ?>
-					</div>
-					<?php $table->render_pagination(); ?>
-				</div>
 
 			</form><!-- #evcf7-bulk-form -->
 
@@ -506,6 +523,8 @@ class EVCF7_Admin {
 		<?php
 	}
 
+	/* -----------------------------------------------------------------------
+	 * Page: Single entry detail
 	/* -----------------------------------------------------------------------
 	 * Page: Single entry detail
 	 * -------------------------------------------------------------------- */
@@ -569,60 +588,137 @@ class EVCF7_Admin {
 
 		// Output captured notices above our card wrapper. This is trusted HTML
 		// already generated (and escaped) by other plugins via core hooks.
-		echo $captured_notices; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- trusted HTML captured from admin_notices/all_admin_notices, generated by core/other plugins which are responsible for escaping their own output.
+		echo $captured_notices; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- trusted HTML from admin_notices hook, escaped by originating plugins.
 		?>
 		<div class="wrap evcf7-wrap evcf7-single">
-			<!--
-				wp-header-end: WordPress uses this class as the injection point
-				for admin notices. Any notices WordPress itself tries to insert
-				will land here, above the card — not inside it.
-			-->
 			<hr class="wp-header-end" style="display:none;margin:0;padding:0;border:none;">
 
-			<!--
-				NOTE ON INLINE style="" ATTRIBUTES BELOW:
-				This card previously relied on .evcf7-card / .evcf7-card-head /
-				etc. classes defined in admin.css (and duplicated via
-				wp_add_inline_style()). In some hosting/preview environments
-				(e.g. WordPress Playground's in-browser runtime) neither the
-				enqueued stylesheet nor wp_add_inline_style() output reliably
-				reached the page, leaving this view completely unstyled.
+			<!-- ── Single-entry layout ─────────────────────────────────────── -->
+			<div class="evcf7-entry-layout" style="display:flex;gap:20px;align-items:flex-start;margin-top:16px;">
 
-				Inline style="" attributes have zero dependency on the CSS
-				enqueue pipeline — they render correctly in 100% of
-				environments since they're part of the HTML itself, not a
-				separate resource that can fail to load. The CSS classes are
-				kept alongside the inline styles (harmless, and still useful
-				for any custom theming via admin.css) but the inline styles
-				are now what guarantee correct rendering everywhere.
-			-->
-			<div class="evcf7-card" style="background:#fff;border:1px solid #c3c4c7;border-radius:3px;max-width:860px;margin-top:16px;padding:24px 28px;">
-				<div class="evcf7-card-head" style="display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #f0f0f1;padding-bottom:12px;margin-bottom:16px;">
-					<h2 style="margin:0;font-size:18px;"><?php echo esc_html( $form_title ); ?></h2>
-					<span class="evcf7-card-date" style="font-size:13px;color:#646970;"><?php echo esc_html( $entry->created_at ); ?></span>
-					<?php if ( $cfdb7_id ) : ?>
-						<span class="evcf7-card-badge" style="margin-left:auto;background:#f0f0f1;border-radius:3px;padding:2px 8px;font-size:11px;color:#646970;"><?php echo esc_html( 'CFDB7 #' . $cfdb7_id ); ?></span>
-					<?php endif; ?>
-				</div>
+				<!-- ── LEFT: Main content card ──────────────────────────────── -->
+				<div class="evcf7-entry-main" style="flex:1;min-width:0;">
+					<div class="evcf7-card" style="background:#fff;border:1px solid #dcdcde;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.07);overflow:hidden;">
 
-				<?php if ( empty( $display ) ) : ?>
-					<p><?php esc_html_e( 'No field data.', 'entryvault-contact-form-7' ); ?></p>
-				<?php else : ?>
-					<dl class="evcf7-field-list" style="margin:0;">
-						<?php foreach ( $display as $name => $value ) : ?>
-							<dt style="font-weight:600;color:#1d2327;margin-top:12px;margin-bottom:2px;"><?php echo esc_html( ucfirst( str_replace( array( '-', '_', 'your ' ), array( ' ', ' ', '' ), $name ) ) ); ?></dt>
-							<dd style="margin:0;color:#3c434a;white-space:pre-wrap;word-break:break-word;"><?php echo nl2br( esc_html( $value ) ); ?></dd>
-						<?php endforeach; ?>
-					</dl>
-				<?php endif; ?>
-			</div>
+						<!-- Card header -->
+						<div style="display:flex;align-items:center;gap:12px;padding:16px 20px;background:#f6f7f7;border-bottom:1px solid #dcdcde;">
+							<div style="width:36px;height:36px;border-radius:50%;background:#2271b1;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+								<span style="color:#fff;font-size:16px;font-weight:700;line-height:1;"><?php echo esc_html( strtoupper( substr( $form_title, 0, 1 ) ) ); ?></span>
+							</div>
+							<div style="flex:1;min-width:0;">
+								<h2 style="margin:0;font-size:15px;font-weight:600;color:#1d2327;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><?php echo esc_html( $form_title ); ?></h2>
+								<p style="margin:2px 0 0;font-size:12px;color:#646970;"><?php echo esc_html( $entry->created_at ); ?></p>
+							</div>
+							<?php if ( $cfdb7_id ) : ?>
+								<span style="font-size:11px;font-weight:600;color:#2271b1;background:#f0f6fc;border:1px solid #b3d3f0;border-radius:20px;padding:3px 12px;white-space:nowrap;flex-shrink:0;"><?php echo esc_html( 'CFDB7 #' . $cfdb7_id ); ?></span>
+							<?php endif; ?>
+						</div>
 
-			<div class="evcf7-card-actions" style="display:flex;gap:10px;margin-top:16px;">
-				<a href="<?php echo esc_url( $back_url ); ?>" class="button">&larr; <?php esc_html_e( 'Back', 'entryvault-contact-form-7' ); ?></a>
-				<a href="<?php echo esc_url( $delete_url ); ?>" class="button button-link-delete evcf7-delete-confirm">
-					<?php esc_html_e( 'Delete Entry', 'entryvault-contact-form-7' ); ?>
-				</a>
-			</div>
+						<!-- Fields -->
+						<?php if ( empty( $display ) ) : ?>
+							<p style="padding:24px 20px;color:#646970;"><?php esc_html_e( 'No field data.', 'entryvault-contact-form-7' ); ?></p>
+						<?php else : ?>
+							<div style="padding:4px 0 8px;">
+								<?php
+								// Classify fields: short (name/email/subject) vs long (message)
+								$short_fields   = array();
+								$long_fields    = array();
+								$message_keys   = array( 'your-message', 'message' );
+								foreach ( $display as $name => $value ) {
+									if ( in_array( $name, $message_keys, true ) || strlen( $value ) > 120 || strpos( $value, "
+" ) !== false ) {
+										$long_fields[ $name ] = $value;
+									} else {
+										$short_fields[ $name ] = $value;
+									}
+								}
+								?>
+
+								<?php if ( ! empty( $short_fields ) ) : ?>
+									<!-- Short fields: 2-column grid -->
+									<div style="display:grid;grid-template-columns:1fr 1fr;gap:0;padding:0;">
+										<?php foreach ( $short_fields as $name => $value ) : ?>
+											<div style="padding:14px 20px;border-bottom:1px solid #f0f0f1;">
+												<div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#9ca3af;margin-bottom:5px;"><?php echo esc_html( ucfirst( str_replace( array( '-', '_', 'your ' ), array( ' ', ' ', '' ), $name ) ) ); ?></div>
+												<div style="font-size:14px;color:#1d2327;font-weight:500;word-break:break-word;"><?php echo esc_html( $value ); ?></div>
+											</div>
+										<?php endforeach; ?>
+									</div>
+								<?php endif; ?>
+
+								<?php foreach ( $long_fields as $name => $value ) : ?>
+									<!-- Long fields: full-width -->
+									<div style="padding:16px 20px;border-bottom:1px solid #f0f0f1;">
+										<div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#9ca3af;margin-bottom:8px;"><?php echo esc_html( ucfirst( str_replace( array( '-', '_', 'your ' ), array( ' ', ' ', '' ), $name ) ) ); ?></div>
+										<div style="font-size:14px;color:#1d2327;line-height:1.7;white-space:pre-wrap;word-break:break-word;background:#f9fafb;border-radius:4px;padding:14px 16px;border-left:3px solid #2271b1;"><?php echo nl2br( esc_html( $value ) ); ?></div>
+									</div>
+								<?php endforeach; ?>
+
+							</div>
+						<?php endif; ?>
+
+						<!-- Card footer / actions (inside the card) -->
+						<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:#f6f7f7;border-top:1px solid #dcdcde;">
+							<a href="<?php echo esc_url( $back_url ); ?>" class="button button-secondary" style="display:inline-flex;align-items:center;gap:6px;">
+								&#8592; <?php esc_html_e( 'Back to Entries', 'entryvault-contact-form-7' ); ?>
+							</a>
+							<a href="<?php echo esc_url( $delete_url ); ?>" class="button evcf7-delete-confirm" style="background:#d63638;color:#fff;border-color:#d63638;display:inline-flex;align-items:center;gap:6px;" onclick="return confirm('<?php echo esc_js( __( 'Delete this entry? This cannot be undone.', 'entryvault-contact-form-7' ) ); ?>');">
+								&#128465; <?php esc_html_e( 'Delete Entry', 'entryvault-contact-form-7' ); ?>
+							</a>
+						</div>
+
+					</div>
+				</div><!-- .evcf7-entry-main -->
+
+				<!-- ── RIGHT: Sidebar meta panel ────────────────────────────── -->
+				<div class="evcf7-entry-sidebar" style="width:240px;flex-shrink:0;">
+					<div style="background:#fff;border:1px solid #dcdcde;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.07);overflow:hidden;">
+
+						<div style="padding:12px 16px;background:#f6f7f7;border-bottom:1px solid #dcdcde;">
+							<h3 style="margin:0;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#646970;"><?php esc_html_e( 'Entry Details', 'entryvault-contact-form-7' ); ?></h3>
+						</div>
+
+						<div style="padding:0;">
+							<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
+								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Status', 'entryvault-contact-form-7' ); ?></div>
+								<div style="display:inline-flex;align-items:center;gap:5px;">
+									<span style="width:7px;height:7px;border-radius:50%;background:<?php echo 'read' === $entry->status ? '#00a32a' : '#d63638'; ?>;flex-shrink:0;"></span>
+									<span style="font-size:13px;font-weight:600;color:#1d2327;"><?php echo esc_html( ucfirst( $entry->status ) ); ?></span>
+								</div>
+							</div>
+
+							<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
+								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Submitted', 'entryvault-contact-form-7' ); ?></div>
+								<div style="font-size:13px;color:#1d2327;"><?php echo esc_html( $entry->created_at ); ?></div>
+							</div>
+
+							<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
+								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Form', 'entryvault-contact-form-7' ); ?></div>
+								<div style="font-size:13px;color:#1d2327;font-weight:500;"><?php echo esc_html( $form_title ); ?></div>
+							</div>
+
+							<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
+								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Entry ID', 'entryvault-contact-form-7' ); ?></div>
+								<div style="font-size:13px;color:#646970;font-family:monospace;">#<?php echo esc_html( $entry_id ); ?></div>
+							</div>
+
+							<?php if ( $cfdb7_id ) : ?>
+								<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
+									<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'CFDB7 ID', 'entryvault-contact-form-7' ); ?></div>
+									<div style="font-size:13px;color:#646970;font-family:monospace;">#<?php echo esc_html( $cfdb7_id ); ?></div>
+								</div>
+							<?php endif; ?>
+
+							<div style="padding:12px 16px;">
+								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Fields', 'entryvault-contact-form-7' ); ?></div>
+								<div style="font-size:13px;color:#646970;"><?php echo esc_html( count( $display ) ); ?> <?php esc_html_e( 'fields', 'entryvault-contact-form-7' ); ?></div>
+							</div>
+						</div>
+
+					</div>
+				</div><!-- .evcf7-entry-sidebar -->
+
+			</div><!-- .evcf7-entry-layout -->
 		</div>
 		<?php
 	}

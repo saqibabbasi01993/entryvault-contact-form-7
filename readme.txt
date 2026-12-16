@@ -4,7 +4,7 @@ Tags:              contact form 7, cf7, form entries, form submissions, export
 Requires at least: 6.0
 Tested up to:      7.1
 Requires PHP:      7.4
-Stable tag:        1.4.2
+Stable tag:        1.4.4
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,10 +23,10 @@ Capture, manage, search, filter, and export Contact Form 7 submissions from a cl
 * **Admin dashboard** – `WP_List_Table`-based entries list with sortable columns, search, form filter, date-range filter, and pagination.
 * **Single entry view** – clean detail page showing every submitted field.
 * **Bulk & single delete** – with nonce-protected confirmation.
-* **CSV export** – UTF-8 BOM included for Excel compatibility; respects current filters.
+* **CSV export** – UTF-8 BOM included for Excel compatibility; respects current filters; protected against spreadsheet formula injection; streamed, so large exports do not run out of memory.
 * **JSON export** – machine-readable; respects current filters.
-* **CFDB7 import** – import previously exported CSV files from the Contact Form CFDB7 plugin, with full duplicate detection.
-* **REST API** – `GET/DELETE /cf7em/v1/entries`, `GET /cf7em/v1/entries/{id}`, `GET /cf7em/v1/analytics` (admin-only).
+* **CSV import** – import CSV files exported from the Contact Form CFDB7 plugin or from EntryVault itself, with duplicate detection and a row-by-row report.
+* **REST API** – `GET /evcf7/v1/entries`, `GET/DELETE /evcf7/v1/entries/{id}`, `GET /evcf7/v1/analytics` (admin-only; also available under `cf7em/v1`).
 * **Analytics page** – per-form submission counts with progress bars.
 * **Settings page** – control whether data is preserved or deleted on plugin removal.
 * **Developer hooks** – `do_action('evcf7_after_entry_saved', ...)` and `apply_filters('evcf7_entry_data', ...)`.
@@ -52,20 +52,26 @@ Capture, manage, search, filter, and export Contact Form 7 submissions from a cl
         return $fields;
     }, 10, 3 );
 
-**Action – fired after a CFDB7 CSV row is imported:**
+**Action – fired after a CSV row is imported:**
 
     do_action( 'evcf7_after_cfdb7_import', $entry_id, $cfdb7_id, $fields );
 
+**Filter – turn off the CSV formula protection (default on):**
+
+    add_filter( 'evcf7_csv_escape_formulas', '__return_false' );
+
 = REST API =
 
-All endpoints require `manage_options` capability (administrator).
+All endpoints require `manage_options` capability (administrator). The same routes are available under two namespaces, `evcf7/v1` and `cf7em/v1`.
 
-    GET    /wp-json/cf7em/v1/entries
-    GET    /wp-json/cf7em/v1/entries/{id}
-    DELETE /wp-json/cf7em/v1/entries/{id}
-    GET    /wp-json/cf7em/v1/analytics
+    GET    /wp-json/evcf7/v1/entries
+    GET    /wp-json/evcf7/v1/entries/{id}
+    DELETE /wp-json/evcf7/v1/entries/{id}
+    GET    /wp-json/evcf7/v1/analytics
 
-Supported query parameters for the list endpoint: `form_id`, `date_from`, `date_to`, `search`, `per_page` (max 100), `page`, `order` (ASC|DESC).
+Supported query parameters for the list endpoint: `form_id`, `status` (read|unread), `date_from`, `date_to` (YYYY-MM-DD, compared with the stored UTC date), `search`, `per_page` (max 100), `page`, `orderby` (id|form_id|status|created_at), `order` (ASC|DESC). The total count is returned in the `X-EVCF7-Total` and `X-EVCF7-TotalPages` headers. Dates in responses are UTC.
+
+The analytics endpoint returns `form_id`, `form_title`, `total` and `unread` for each form.
 
 == Installation ==
 
@@ -90,7 +96,15 @@ Not automatically. You can import a previously exported CFDB7 CSV via **EntryVau
 
 = Can I export only a subset of entries? =
 
-Yes. Apply your filters (date range, search keyword) on the entries page before clicking Export CSV or Export JSON.
+Yes. Apply your filters (date range, search keyword, read/unread) on the entries page before clicking Export CSV or Export JSON.
+
+= Which time zone are dates in? =
+
+The admin screens show dates in your site's time zone (Settings → General), and the date filter uses your time zone too. Dates are stored in UTC, and CSV, JSON and REST API output give the stored UTC value. Entries imported from a CFDB7 file before version 1.4.3 are shown exactly as they were in the file.
+
+= Why do some values in the CSV start with an apostrophe? =
+
+Values that begin with `=`, `+`, `-` or `@` could run as formulas when the file is opened in Excel or Google Sheets, which is a known security risk. EntryVault adds an apostrophe in front of them. When you import the file back into EntryVault, the apostrophe is removed again.
 
 = Where is the data stored? =
 
@@ -102,7 +116,7 @@ No, not by default. When you delete the plugin, your stored entries and database
 
 = Is it compatible with CFDB7? =
 
-Yes. CSV exports use the same column format as CFDB7 (`Id, Date, Status, Name, Email, Subject, Message`) so data can be freely moved between both plugins.
+Yes. CSV exports use the same column format as CFDB7 (`Id, Date, Status, Name, Email, Subject, Message`) so data can be freely moved between both plugins. When importing, choose whether the file comes from CFDB7 (dates in site time) or from EntryVault (dates in UTC).
 
 = I was using "CF7 Entries Manager & Export" — do I need to migrate? =
 
@@ -114,10 +128,36 @@ No. Version 1.3.0 is a direct rename/rebrand of "CF7 Entries Manager & Export". 
 2. Entries list with search, date filter, and bulk delete.
 3. Single entry detail view.
 4. Import CSV page.
-5. Analytics dashboard.
+5. Analytics page.
 6. Settings page.
 
 == Changelog ==
+
+= 1.4.4 (November 26, 2026) =
+* Fixed: The plugin's stylesheet and script now load on every EntryVault screen (Entries, entry view, Analytics, Import CSV, Settings). Since the rename in 1.3.0 they loaded on the main screen only, so for example the bars on the Analytics page were invisible.
+* Fixed: The "(No form)" row on the main, Analytics and Import screens now opens only the entries that belong to no form (link `fid=none`), instead of every entry. CSV and JSON export from that list contain the same entries.
+* Fixed: Bulk "Delete" on the entries list now asks for confirmation first.
+* Fixed: Line breaks in long fields (such as the message) were shown twice on the entry view, leaving large gaps.
+* Changed: Only EntryVault's own short confirmations ("entries deleted", "Settings saved") hide themselves after 5 seconds; import results and other plugins' notices stay until closed.
+
+= 1.4.3 (November 26, 2026) =
+* Fixed: The REST API is now available under both `evcf7/v1` and `cf7em/v1`. Earlier versions documented `cf7em/v1` but only served `evcf7/v1`.
+* Fixed: Dates on the admin screens are shown in the site time zone, and the date filter (and the export of a filtered list) uses site-local days. Stored dates are unchanged; CSV, JSON and REST still give UTC.
+* Fixed: CFDB7 imports convert the file's site-time dates to UTC. New "File Source" choice on the Import screen for re-importing EntryVault's own CSV files (dates in UTC, duplicates matched by Id and date).
+* Fixed: Unrecognised dates in an imported file are reported row by row (the row is still imported with the current date, as before).
+* Fixed: CSV and JSON exports are streamed in batches, so large exports no longer run out of memory. The files are the same as before.
+* Security: CSV export protects against spreadsheet formula injection; the importer removes the protection again so values round-trip exactly.
+* Fixed: Single entry view no longer shows other plugins' notices twice, and Delete asks for confirmation only once.
+* Fixed: The read/unread filter is kept when you search or filter by date, and the active filter is shown next to the heading.
+* Fixed: Forms with both `your-name` and `name` (or similar) no longer get two columns with the same header in the CSV.
+* Fixed: The "Entries per page" screen option now works.
+* Fixed: Searching no longer matches every entry for words such as "mail".
+* Fixed: "(No form)" is shown for entries imported without a form; non-Latin form titles show the correct initial.
+* Improved: Imports check duplicates once per batch of 200 rows and save each entry's fields in one query.
+* Improved: The plugin now runs its database check after an update, not only on activation (no database changes in this release).
+* REST API: new optional `status` and `orderby` parameters on the entries list; `unread` count added to analytics; date parameters are validated.
+* Removed unused stylesheet rules and duplicate inline CSS; the screens look the same.
+* Added a translation template (`languages/entryvault-contact-form-7.pot`).
 
 = 1.4.2 =
 * Fixed: Entries are now saved even when email delivery fails (wpcf7_mail_failed hook added), matching CFDB7 behaviour — no submission is ever lost.
@@ -163,6 +203,12 @@ No. Version 1.3.0 is a direct rename/rebrand of "CF7 Entries Manager & Export". 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.4.4 =
+Bug-fix release: styles and scripts load on every EntryVault screen, the "(No form)" list shows only entries without a form, and bulk delete asks for confirmation. No data changes.
+
+= 1.4.3 =
+Bug-fix release. Dates on the admin screens now show in your site's time zone (stored data is unchanged). CSV exports protect against formula injection, so values starting with = + - @ get a leading apostrophe. REST API now also answers on cf7em/v1.
 
 = 1.3.0 =
 Plugin rebranded to "EntryVault for Contact Form 7". All existing data, settings, and API endpoints are preserved — no migration required.

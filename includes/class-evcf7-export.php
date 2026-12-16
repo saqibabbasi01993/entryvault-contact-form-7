@@ -27,6 +27,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class EVCF7_Export {
 
+	/** Entries loaded per batch while exporting. */
+	const BATCH = 500;
+
 	/** @var EVCF7_Export|null */
 	private static $instance = null;
 
@@ -72,7 +75,7 @@ class EVCF7_Export {
 
 		// All reads below are safe: nonce verified, capability checked.
 		$format = sanitize_key( $_GET['evcf7_export'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified above
-		$fid    = isset( $_GET['fid'] ) ? absint( $_GET['fid'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified above
+		$fid    = isset( $_GET['fid'] ) ? EVCF7_Admin::read_fid( wp_unslash( $_GET['fid'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce verified above; read_fid() sanitizes ('none' = entries without a form)
 
 		$args = array(
 			'form_id'   => $fid,
@@ -82,15 +85,66 @@ class EVCF7_Export {
 			'search'    => isset( $_GET['s'] )          ? sanitize_text_field( wp_unslash( $_GET['s'] ) )         : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified above
 		);
 
-		$entries = EVCF7_Database::get_entries_for_export( $args );
+		/*
+		 * The date filter on the Entries screen is in the site time zone
+		 * (since 1.4.3), so the export reads it the same way and always
+		 * contains exactly the entries the admin sees in the list.
+		 */
+		$args['dates_local'] = true;
 
 		if ( 'csv' === $format ) {
-			$this->stream_csv( $entries );
+			$this->stream_csv( $args );
 		} elseif ( 'json' === $format ) {
-			$this->stream_json( $entries );
+			$this->stream_json( $args );
 		} else {
 			wp_die( esc_html__( 'Unknown export format.', 'entryvault-contact-form-7' ) );
 		}
+	}
+
+	/**
+	 * Call $callback for every matching entry, newest first, loading 500
+	 * entries (and their meta) at a time so memory use stays flat however
+	 * many entries are exported.
+	 *
+	 * @since 1.4.3
+	 * @param array    $args     Filter arguments.
+	 * @param callable $callback Receives one entry object (with ->fields).
+	 * @return void
+	 */
+	private function each_entry( array $args, $callback ) {
+		$after = null;
+		do {
+			$batch = EVCF7_Database::get_export_batch( $args, $after, self::BATCH );
+			foreach ( $batch as $entry ) {
+				call_user_func( $callback, $entry );
+			}
+			if ( $batch ) {
+				$after = end( $batch );
+				flush();
+			}
+		} while ( count( $batch ) === self::BATCH );
+	}
+
+	/**
+	 * Protect a CSV cell against formula injection (CWE-1236).
+	 *
+	 * Values that a spreadsheet would run as a formula (starting with =, +,
+	 * -, @, tab or carriage return) get a leading apostrophe. A value that
+	 * already starts with apostrophes followed by one of those characters
+	 * gets one more, so the importer (which removes exactly one) restores
+	 * every value exactly. Filter `evcf7_csv_escape_formulas` (default true)
+	 * turns this off.
+	 *
+	 * @since 1.4.3
+	 * @param string $value Cell value.
+	 * @return string
+	 */
+	public static function escape_formula( $value ) {
+		$value = (string) $value;
+		if ( '' !== $value && preg_match( '/^\'*[=+\-@\t\r]/', $value ) ) {
+			return "'" . $value;
+		}
+		return $value;
 	}
 
 	/* -----------------------------------------------------------------------
@@ -107,25 +161,13 @@ class EVCF7_Export {
 	 * WordPress.WP.AlternativeFunctions.file_system_operations_fwrite and _fclose
 	 * does not apply to php://output streams.
 	 *
-	 * @param object[] $entries Entries with ->fields populated.
+	 * @param array $args Filter arguments.
 	 * @return void
 	 */
-	private function stream_csv( array $entries ) {
+	private function stream_csv( array $args ) {
 		// Build ordered list of field names (standard CF7 fields first).
-		$standard    = array( 'your-name', 'name', 'your-email', 'email', 'your-subject', 'subject', 'your-message', 'message' );
-		$all_fields  = array();
-
-		foreach ( $entries as $entry ) {
-			if ( empty( $entry->fields ) ) {
-				continue;
-			}
-			foreach ( array_keys( $entry->fields ) as $field ) {
-				// Skip internal underscore-prefixed fields.
-				if ( '_' !== substr( $field, 0, 1 ) ) {
-					$all_fields[ $field ] = true;
-				}
-			}
-		}
+		$standard   = array( 'your-name', 'name', 'your-email', 'email', 'your-subject', 'subject', 'your-message', 'message' );
+		$all_fields = array_fill_keys( EVCF7_Database::get_field_names( $args ), true );
 
 		uksort(
 			$all_fields,
@@ -153,10 +195,24 @@ class EVCF7_Export {
 			'message'      => 'Message',
 		);
 
+		/*
+		 * Every column needs its own header (since 1.4.3). When two fields
+		 * would get the same label (for example `your-name` and `name` both
+		 * become "Name"), the first keeps the label and the others use their
+		 * field name, which the importer maps back to the same field.
+		 */
 		$header = array( 'Id', 'Date', 'Status' );
+		$used   = array( 'id' => true, 'date' => true, 'status' => true );
 		foreach ( $field_names as $field ) {
-			$header[] = isset( $label_map[ $field ] ) ? $label_map[ $field ] : ucwords( str_replace( '-', ' ', $field ) );
+			$label = isset( $label_map[ $field ] ) ? $label_map[ $field ] : ucwords( str_replace( '-', ' ', $field ) );
+			if ( isset( $used[ strtolower( $label ) ] ) ) {
+				$label = $field;
+			}
+			$used[ strtolower( $label ) ] = true;
+			$header[]                      = $label;
 		}
+
+		$escape = (bool) apply_filters( 'evcf7_csv_escape_formulas', true );
 
 		// Send HTTP headers before any output.
 		$filename = 'cf7-entries-' . gmdate( 'Y-m-d' ) . '.csv';
@@ -174,25 +230,29 @@ class EVCF7_Export {
 		$handle = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 
 		// Write UTF-8 BOM so Excel opens the file with correct encoding.
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 		// Reason: Writing to php://output (HTTP stream), not a filesystem file.
 		fwrite( $handle, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 
-		fputcsv( $handle, $header );
+		// Separator, enclosure and escape passed explicitly: same output as
+		// the PHP defaults, without the PHP 8.4 deprecation notice.
+		fputcsv( $handle, $header, ',', '"', '\\' );
 
-		foreach ( $entries as $entry ) {
-			$row = array(
-				isset( $entry->fields['_cfdb7_id'] ) ? $entry->fields['_cfdb7_id'] : $entry->id,
-				$entry->created_at,
-				$entry->status,
-			);
-			foreach ( $field_names as $field ) {
-				$row[] = isset( $entry->fields[ $field ] ) ? $entry->fields[ $field ] : '';
+		$this->each_entry(
+			$args,
+			function ( $entry ) use ( $handle, $field_names, $escape ) {
+				$row = array(
+					isset( $entry->fields['_cfdb7_id'] ) ? $entry->fields['_cfdb7_id'] : $entry->id,
+					$entry->created_at,
+					$entry->status,
+				);
+				foreach ( $field_names as $field ) {
+					$value = isset( $entry->fields[ $field ] ) ? $entry->fields[ $field ] : '';
+					$row[] = $escape ? self::escape_formula( $value ) : $value;
+				}
+				fputcsv( $handle, $row, ',', '"', '\\' );
 			}
-			fputcsv( $handle, $row );
-		}
+		);
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		// Reason: Closing the php://output HTTP stream, not a filesystem file.
 		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 
@@ -206,41 +266,63 @@ class EVCF7_Export {
 	/**
 	 * Stream a JSON file to the browser.
 	 *
-	 * @param object[] $entries Entries with ->fields populated.
+	 * @param array $args Filter arguments.
 	 * @return void
 	 */
-	private function stream_json( array $entries ) {
-		$data = array();
-
-		foreach ( $entries as $entry ) {
-			$fields = isset( $entry->fields ) ? $entry->fields : array();
-
-			// Remove internal underscore-prefixed fields from the output.
-			$public_fields = array();
-			foreach ( $fields as $key => $value ) {
-				if ( '_' !== substr( $key, 0, 1 ) ) {
-					$public_fields[ $key ] = $value;
-				}
-			}
-
-			$data[] = array(
-				'id'           => (int) $entry->id,
-				'cfdb7_id'     => isset( $fields['_cfdb7_id'] ) ? (int) $fields['_cfdb7_id'] : null,
-				'form_id'      => (int) $entry->form_id,
-				'form_title'   => get_the_title( (int) $entry->form_id ) ?: null,
-				'status'       => $entry->status,
-				'submitted_on' => $entry->created_at,
-				'fields'       => (object) $public_fields,
-			);
-		}
-
+	private function stream_json( array $args ) {
 		$filename = 'cf7-entries-' . gmdate( 'Y-m-d' ) . '.json';
 		header( 'Content-Type: application/json; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
 		header( 'Pragma: no-cache' );
 		header( 'Expires: 0' );
 
-		echo wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE );
+		/*
+		 * Streamed item by item (since 1.4.3). Each item is pretty-printed on
+		 * its own and indented one level, which gives exactly the same bytes
+		 * as pretty-printing the whole array at once.
+		 */
+		$titles = array();
+		$count  = 0;
+
+		$this->each_entry(
+			$args,
+			function ( $entry ) use ( &$titles, &$count ) {
+				$fields = isset( $entry->fields ) ? $entry->fields : array();
+
+				// Remove internal underscore-prefixed fields from the output.
+				$public_fields = array();
+				foreach ( $fields as $key => $value ) {
+					if ( '_' !== substr( $key, 0, 1 ) ) {
+						$public_fields[ $key ] = $value;
+					}
+				}
+
+				$form_id = (int) $entry->form_id;
+				if ( ! array_key_exists( $form_id, $titles ) ) {
+					$titles[ $form_id ] = get_the_title( $form_id ) ?: null;
+				}
+
+				$item = array(
+					'id'           => (int) $entry->id,
+					'cfdb7_id'     => isset( $fields['_cfdb7_id'] ) ? (int) $fields['_cfdb7_id'] : null,
+					'form_id'      => $form_id,
+					'form_title'   => $titles[ $form_id ],
+					'status'       => $entry->status,
+					'submitted_on' => $entry->created_at,
+					'fields'       => (object) $public_fields,
+				);
+
+				$json = wp_json_encode( $item, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE );
+				if ( false === $json ) {
+					return;
+				}
+
+				echo ( 0 === $count ? "[\n" : ",\n" ) . '    ' . str_replace( "\n", "\n    ", $json ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON file download (Content-Type application/json), encoded by wp_json_encode().
+				++$count;
+			}
+		);
+
+		echo 0 === $count ? '[]' : "\n]";
 		exit;
 	}
 }

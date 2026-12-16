@@ -53,7 +53,7 @@ class EVCF7_Settings_Page {
 	 * @return void
 	 */
 	public function register_menu() {
-		add_submenu_page(
+		$hook = add_submenu_page(
 			'evcf7-forms',
 			__( 'Settings', 'entryvault-contact-form-7' ),
 			__( 'Settings', 'entryvault-contact-form-7' ),
@@ -61,6 +61,7 @@ class EVCF7_Settings_Page {
 			'evcf7-settings',
 			array( $this, 'render' )
 		);
+		EVCF7_Admin::register_screen( $hook );
 	}
 
 	/**
@@ -110,7 +111,7 @@ class EVCF7_Settings_Page {
 		}
 
 		if ( ! empty( $_GET['updated'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only one-time notice appended by wp_safe_redirect() after a nonce-verified save; nothing is changed here.
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Settings saved.', 'entryvault-contact-form-7' ) . '</p></div>';
+			echo '<div class="notice notice-success is-dismissible evcf7-autodismiss"><p>' . esc_html__( 'Settings saved.', 'entryvault-contact-form-7' ) . '</p></div>';
 		}
 
 		$delete_on_uninstall = self::delete_data_on_uninstall();

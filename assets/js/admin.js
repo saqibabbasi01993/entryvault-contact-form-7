@@ -4,7 +4,8 @@
  * Handles:
  *  1. Select-all / deselect-all checkbox (header ↔ row sync)
  *  2. Delete confirmation
- *  3. Auto-dismiss success notices
+ *  3. Bulk delete confirmation
+ *  4. Auto-dismiss EntryVault's own short success notices
  *
  * @package EVCF7_Plugin
  */
@@ -92,11 +93,47 @@
 
 
 		/* ===================================================================
-		 * 3. AUTO-DISMISS SUCCESS NOTICES
+		 * 3. BULK DELETE CONFIRMATION (since 1.4.4)
+		 *
+		 * The bulk "Delete" action deleted at once with no question. Ask
+		 * first when Delete is chosen in either dropdown and at least one
+		 * entry is ticked.
+		 * =================================================================== */
+
+		$( document ).on( 'submit', '#evcf7-bulk-form', function ( e ) {
+			var $form   = $( this );
+			var top     = $form.find( 'select[name="action"]' ).val();
+			var bottom  = $form.find( 'select[name="action2"]' ).val();
+			var count   = $form.find( rowCheckboxSelector + ':checked' ).length;
+			var strings = window.evcf7 || {};
+			var msg;
+
+			if ( ( 'bulk_delete' !== top && 'bulk_delete' !== bottom ) || 0 === count ) {
+				return;
+			}
+
+			if ( 1 === count ) {
+				msg = strings.confirm_bulk_1 || 'Delete the selected entry? This cannot be undone.';
+			} else {
+				msg = ( strings.confirm_bulk || 'Delete %d selected entries? This cannot be undone.' ).replace( '%d', count );
+			}
+
+			if ( ! window.confirm( msg ) ) {
+				e.preventDefault();
+			}
+		} );
+
+
+		/* ===================================================================
+		 * 4. AUTO-DISMISS EntryVault's OWN SUCCESS NOTICES
+		 *
+		 * Only short confirmations marked .evcf7-autodismiss ("N entries
+		 * deleted", "Settings saved"). Import results and other plugins'
+		 * notices stay until the user closes them.
 		 * =================================================================== */
 
 		setTimeout( function () {
-			$( '.notice.is-dismissible.notice-success' ).fadeOut( 600 );
+			$( '.notice.evcf7-autodismiss' ).fadeOut( 600 );
 		}, 5000 );
 
 	} );

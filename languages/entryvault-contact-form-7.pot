@@ -1,0 +1,504 @@
+# Copyright (C) 2026 Saqib K.
+# This file is distributed under the GPL v2 or later.
+msgid ""
+msgstr ""
+"Project-Id-Version: EntryVault for Contact Form 7 1.4.4\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/entryvault-contact-form-7\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-11-26T00:26:28+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: entryvault-contact-form-7\n"
+
+#. Plugin Name of the plugin
+#: entryvault-contact-form-7.php:3
+msgid "EntryVault for Contact Form 7"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: entryvault-contact-form-7.php:4
+msgid "https://skfreelancers.com/"
+msgstr ""
+
+#. Description of the plugin
+#: entryvault-contact-form-7.php:5
+msgid "Capture, manage, view, and export Contact Form 7 submissions. Includes CFDB7-compatible import/export, full-text search, date filters, pagination, bulk delete, REST API, and an analytics page. EntryVault is an independent third-party plugin and is not affiliated with or endorsed by the Contact Form 7 project."
+msgstr ""
+
+#. Author of the plugin
+#: entryvault-contact-form-7.php:10
+msgid "Saqib K."
+msgstr ""
+
+#. Author URI of the plugin
+#: entryvault-contact-form-7.php:11
+msgid "https://skfreelancers.com"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:82
+msgid "Entries per page"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:160
+#: admin/class-evcf7-import-page.php:234
+msgid "(No form)"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:204
+#: admin/class-evcf7-admin.php:205
+#: admin/class-evcf7-admin.php:212
+#: admin/class-evcf7-admin.php:422
+msgid "EntryVault CF7"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:213
+msgid "Entries"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:218
+msgid "Analytics"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:316
+msgid "Are you sure you want to delete the selected entries? This cannot be undone."
+msgstr ""
+
+#. translators: %d: number of selected entries
+#: admin/class-evcf7-admin.php:318
+#, php-format
+msgid "Delete %d selected entries? This cannot be undone."
+msgstr ""
+
+#: admin/class-evcf7-admin.php:319
+msgid "Delete the selected entry? This cannot be undone."
+msgstr ""
+
+#: admin/class-evcf7-admin.php:357
+#: admin/class-evcf7-admin.php:389
+#: admin/class-evcf7-settings-page.php:88
+#: includes/class-evcf7-export.php:65
+#: includes/class-evcf7-importer.php:86
+msgid "Permission denied."
+msgstr ""
+
+#: admin/class-evcf7-admin.php:424
+#: admin/class-evcf7-import-page.php:103
+msgid "Import CFDB7 CSV"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:431
+#: admin/class-evcf7-admin.php:475
+msgid "Form Name"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:432
+#: admin/class-evcf7-admin.php:476
+#: admin/class-evcf7-import-page.php:227
+msgid "Total"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:433
+#: admin/class-evcf7-admin.php:477
+#: admin/class-evcf7-import-page.php:228
+msgid "Unread"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:440
+msgid "No submissions yet."
+msgstr ""
+
+#: admin/class-evcf7-admin.php:441
+msgid "Import from CFDB7 →"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:513
+msgid "All Forms"
+msgstr ""
+
+#. translators: %d: number of entries deleted
+#: admin/class-evcf7-admin.php:528
+#, php-format
+msgid "%d entry deleted."
+msgid_plural "%d entries deleted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: admin/class-evcf7-admin.php:577
+msgid "Unread only"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:577
+msgid "Read only"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:578
+msgid "show all"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:603
+msgid "Export CSV"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:604
+msgid "Export JSON"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:606
+#: admin/class-evcf7-admin.php:609
+msgid "From date"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:610
+#: admin/class-evcf7-admin.php:613
+msgid "To date"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:614
+msgid "Filter"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:616
+msgid "Clear"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:620
+msgid "Search Entries:"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:622
+msgid "Search Entries"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:659
+#: includes/class-evcf7-rest-api.php:176
+#: includes/class-evcf7-rest-api.php:193
+msgid "Entry not found."
+msgstr ""
+
+#: admin/class-evcf7-admin.php:722
+msgid "No field data."
+msgstr ""
+
+#: admin/class-evcf7-admin.php:766
+msgid "Back to Entries"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:768
+msgid "Delete this entry? This cannot be undone."
+msgstr ""
+
+#: admin/class-evcf7-admin.php:769
+msgid "Delete Entry"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:781
+msgid "Entry Details"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:789
+msgid "Email delivery failed — entry was saved anyway."
+msgstr ""
+
+#: admin/class-evcf7-admin.php:794
+msgid "Read Status"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:801
+msgid "Mail Status"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:805
+msgid "Delivered"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:805
+msgid "Failed"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:811
+msgid "Submitted"
+msgstr ""
+
+#. translators: %s: date as stored in the database
+#: admin/class-evcf7-admin.php:812
+#: admin/class-evcf7-list-table.php:164
+#, php-format
+msgid "Stored value: %s"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:816
+#: admin/class-evcf7-admin.php:875
+#: admin/class-evcf7-import-page.php:226
+msgid "Form"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:821
+msgid "Entry ID"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:827
+msgid "CFDB7 ID"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:833
+msgid "Fields"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:834
+msgid "fields"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:864
+msgid "EntryVault – Analytics"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:868
+msgid "Total Submissions"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:876
+msgid "Submissions"
+msgstr ""
+
+#: admin/class-evcf7-admin.php:877
+msgid "Share"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:27
+#: admin/class-evcf7-import-page.php:28
+#: admin/class-evcf7-import-page.php:212
+msgid "Import CSV"
+msgstr ""
+
+#. translators: 1: number imported, 2: number skipped, 3: number of errors
+#: admin/class-evcf7-import-page.php:73
+#, php-format
+msgid "Import complete: %1$d entries imported, %2$d skipped (duplicates), %3$d errors."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:85
+msgid "No file was uploaded. Please select a .csv file and try again."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:86
+msgid "Invalid file type. Only .csv files exported from CFDB7 are accepted."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:90
+msgid "An unknown error occurred."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:106
+msgid "Upload a CSV file previously exported from the CFDB7 plugin. Entries already in the database (matched by the original Id column) are automatically skipped to prevent duplicates."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:111
+msgid "Expected CSV format"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:115
+msgid "CSV Column"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:116
+msgid "Stored as"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:117
+msgid "Notes"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:121
+msgid "Hidden meta – used for duplicate detection (EntryVault files: stored as _evcf7_source_id and matched together with the date)"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:122
+msgid "created_at"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:122
+msgid "YYYY-MM-DD HH:MM:SS. CFDB7 files: site time, converted to UTC. EntryVault files: UTC, kept as is."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:123
+msgid "Read/unread state preserved from original"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:124
+msgid "Standard CF7 field – shown in Name column"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:125
+#: admin/class-evcf7-import-page.php:126
+#: admin/class-evcf7-import-page.php:127
+msgid "Standard CF7 field"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:128
+msgid "Any extra columns"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:128
+msgid "lowercase-hyphenated name"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:128
+msgid "Custom CF7 fields are fully supported"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:150
+msgid "CSV File"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:151
+msgid "required"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:161
+msgid "Select the .csv file exported from CFDB7."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:166
+#: admin/class-evcf7-import-page.php:169
+msgid "File Source"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:172
+msgid "Exported from CFDB7 (dates in site time)"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:176
+msgid "Exported from EntryVault (dates in UTC)"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:179
+msgid "Choose EntryVault when you re-import a CSV made with the Export CSV button, for example to move entries to another site. Rows that are already on this site are skipped."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:187
+msgid "Assign to Form"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:193
+msgid "— No specific form —"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:202
+msgid "Optionally link all imported entries to a specific CF7 form so they appear under that form in the entries list."
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:218
+msgid "Current Entry Counts"
+msgstr ""
+
+#: admin/class-evcf7-import-page.php:221
+msgid "No entries in the database yet. Import your CSV to get started."
+msgstr ""
+
+#. translators: %d: number of rows with a problem
+#: admin/class-evcf7-import-page.php:273
+#, php-format
+msgid "%d row needs attention:"
+msgid_plural "%d rows need attention:"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: CSV row number, 2: reason
+#: admin/class-evcf7-import-page.php:282
+#, php-format
+msgid "Row %1$d: %2$s"
+msgstr ""
+
+#. translators: %d: number of further rows not listed
+#: admin/class-evcf7-import-page.php:293
+#, php-format
+msgid "…and %d more."
+msgstr ""
+
+#: admin/class-evcf7-list-table.php:63
+#: admin/class-evcf7-list-table.php:64
+msgid "Name"
+msgstr ""
+
+#: admin/class-evcf7-list-table.php:65
+#: admin/class-evcf7-list-table.php:66
+msgid "Email"
+msgstr ""
+
+#: admin/class-evcf7-list-table.php:67
+#: admin/class-evcf7-list-table.php:68
+msgid "Subject"
+msgstr ""
+
+#: admin/class-evcf7-list-table.php:69
+#: admin/class-evcf7-list-table.php:70
+msgid "Message"
+msgstr ""
+
+#: admin/class-evcf7-list-table.php:80
+msgid "Date"
+msgstr ""
+
+#: admin/class-evcf7-list-table.php:89
+msgid "Delete"
+msgstr ""
+
+#: admin/class-evcf7-settings-page.php:58
+#: admin/class-evcf7-settings-page.php:59
+msgid "Settings"
+msgstr ""
+
+#: admin/class-evcf7-settings-page.php:114
+msgid "Settings saved."
+msgstr ""
+
+#: admin/class-evcf7-settings-page.php:120
+msgid "EntryVault CF7 – Settings"
+msgstr ""
+
+#: admin/class-evcf7-settings-page.php:128
+#: admin/class-evcf7-settings-page.php:132
+msgid "Data on Uninstall"
+msgstr ""
+
+#: admin/class-evcf7-settings-page.php:142
+msgid "Delete all EntryVault CF7 data when this plugin is deleted"
+msgstr ""
+
+#: admin/class-evcf7-settings-page.php:145
+msgid "By default, this is unchecked: your saved entries and database tables are kept even if you deactivate and delete this plugin, so reinstalling it later restores access to your existing data."
+msgstr ""
+
+#: admin/class-evcf7-settings-page.php:147
+msgid "If you check this box and delete the plugin, all submitted entries will be permanently removed and cannot be recovered."
+msgstr ""
+
+#: admin/class-evcf7-settings-page.php:160
+msgid "Save Changes"
+msgstr ""
+
+#: includes/class-evcf7-export.php:73
+msgid "Security check failed."
+msgstr ""
+
+#: includes/class-evcf7-export.php:100
+msgid "Unknown export format."
+msgstr ""
+
+#. translators: %s: the date text found in the file
+#: includes/class-evcf7-importer.php:359
+#, php-format
+msgid "Date \"%s\" not recognised; imported with the current date and time."
+msgstr ""
+
+#: includes/class-evcf7-importer.php:455
+msgid "The row could not be saved to the database."
+msgstr ""
+
+#: includes/class-evcf7-rest-api.php:134
+msgid "Sorry, you are not allowed to do that."
+msgstr ""

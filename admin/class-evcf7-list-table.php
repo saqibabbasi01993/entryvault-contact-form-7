@@ -20,7 +20,7 @@ if ( ! class_exists( 'WP_List_Table' ) ) {
 
 class EVCF7_List_Table extends WP_List_Table {
 
-	/** @var int  Form ID filter (0 = all). */
+	/** @var int|string Form ID filter (0 = all, 'none' = entries without a form). */
 	private $fid = 0;
 
 	/** @var int  Total rows matching current filters. */
@@ -47,7 +47,7 @@ class EVCF7_List_Table extends WP_List_Table {
 
 	public function __construct( $fid = 0 ) {
 		parent::__construct( array( 'singular' => 'entry', 'plural' => 'entries', 'ajax' => false ) );
-		$this->fid = absint( $fid );
+		$this->fid = 'none' === $fid ? 'none' : absint( $fid );
 	}
 
 	/** Total rows (after filters). */
@@ -106,15 +106,17 @@ class EVCF7_List_Table extends WP_List_Table {
 		$this->per_page = $this->get_items_per_page( 'evcf7_entries_per_page', 55 );
 
 		$args = array(
-			'form_id'   => $this->fid,
-			'status'    => isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter; no data is changed.
-			'date_from' => isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter; no data is changed.
-			'date_to'   => isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter; no data is changed.
-			'search'    => isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter; no data is changed.
-			'orderby'   => isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orderby'] ) ) : 'created_at', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only sort parameter; no data is changed.
-			'order'     => ( isset( $_GET['order'] ) && 'asc' === strtolower( sanitize_text_field( wp_unslash( $_GET['order'] ) ) ) ) ? 'ASC' : 'DESC', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only sort parameter; no data is changed.
-			'per_page'  => $this->per_page,
-			'page'      => $this->get_pagenum(),
+			'form_id'     => $this->fid,
+			'status'      => isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter; no data is changed.
+			'date_from'   => isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter; no data is changed.
+			'date_to'     => isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter; no data is changed.
+			'search'      => isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter; no data is changed.
+			'orderby'     => isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orderby'] ) ) : 'created_at', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only sort parameter; no data is changed.
+			'order'       => ( isset( $_GET['order'] ) && 'asc' === strtolower( sanitize_text_field( wp_unslash( $_GET['order'] ) ) ) ) ? 'ASC' : 'DESC', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only sort parameter; no data is changed.
+			'per_page'    => $this->per_page,
+			'page'        => $this->get_pagenum(),
+			// The date pickers on this screen are in the site time zone (since 1.4.3).
+			'dates_local' => true,
 		);
 
 		// Validate status.
@@ -155,8 +157,29 @@ class EVCF7_List_Table extends WP_List_Table {
 	}
 
 	protected function column_created_at( $item ) {
-		$url = $this->view_url( (int) $item->id );
-		return '<a href="' . esc_url( $url ) . '" class="evcf7-date-link">' . esc_html( $item->created_at ) . '</a>';
+		$url    = $this->view_url( (int) $item->id );
+		$fields = isset( $this->meta_cache[ (int) $item->id ] ) ? $this->meta_cache[ (int) $item->id ] : array();
+
+		// Shown in the site time zone (since 1.4.3); the stored value is in the tooltip.
+		return '<a href="' . esc_url( $url ) . '" class="evcf7-date-link" title="' . esc_attr( sprintf( /* translators: %s: date as stored in the database */ __( 'Stored value: %s', 'entryvault-contact-form-7' ), $item->created_at ) ) . '">'
+			. self::date_html( EVCF7_Dates::display( $item->created_at, $fields ) )
+			. '</a>';
+	}
+
+	/**
+	 * "Y-m-d H:i:s" as two no-wrap parts, so a narrow column breaks between
+	 * the date and the time instead of overflowing (since 1.4.4).
+	 *
+	 * @param string $text Formatted date.
+	 * @return string Escaped HTML.
+	 */
+	private static function date_html( $text ) {
+		$parts = explode( ' ', (string) $text, 2 );
+		$html  = '<span class="evcf7-nowrap">' . esc_html( $parts[0] ) . '</span>';
+		if ( isset( $parts[1] ) ) {
+			$html .= ' <span class="evcf7-nowrap">' . esc_html( $parts[1] ) . '</span>';
+		}
+		return $html;
 	}
 
 	protected function column_default( $item, $col ) {

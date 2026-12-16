@@ -2,7 +2,7 @@
 /**
  * Admin UI – menus, actions, page rendering.
  *
- * Layout mirrors CFDB7 exactly (Image 2 reference):
+ * Layout mirrors CFDB7:
  *   • "EntryVault CF7" landing  → Name | Count table.
  *   • Form entries view        → Bulk Actions ▾ [Apply] [Export CSV] [Export JSON]
  *                                [×] [date-from] [date-to] [search…] [Search]
@@ -62,6 +62,131 @@ class EVCF7_Admin {
 		add_action( 'admin_menu',            array( $this, 'register_menus' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'admin_init',            array( $this, 'handle_actions' ) );
+		add_filter( 'set_screen_option_evcf7_entries_per_page', array( $this, 'save_per_page' ), 10, 3 );
+	}
+
+	/**
+	 * Add the "Number of items per page" screen option to the entries list
+	 * (since 1.4.3). The list already read this user option; it was never
+	 * registered, so it always used the default of 55.
+	 *
+	 * @return void
+	 */
+	public function add_screen_options() {
+		if ( isset( $_GET['action'] ) && 'view' === $_GET['action'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing check.
+			return;
+		}
+		add_screen_option(
+			'per_page',
+			array(
+				'label'   => __( 'Entries per page', 'entryvault-contact-form-7' ),
+				'default' => 55,
+				'option'  => 'evcf7_entries_per_page',
+			)
+		);
+	}
+
+	/**
+	 * Save the per-page screen option (1 to 999).
+	 *
+	 * @param mixed  $status Default false (do not save).
+	 * @param string $option Option name.
+	 * @param mixed  $value  Submitted value.
+	 * @return int
+	 */
+	public function save_per_page( $status, $option, $value ) {
+		return min( 999, max( 1, absint( $value ) ) );
+	}
+
+	/**
+	 * Hook suffixes of every EntryVault admin screen, collected when the
+	 * menus are registered (since 1.4.4). Assets are enqueued on these.
+	 *
+	 * @var string[]
+	 */
+	private static $screens = array();
+
+	/**
+	 * Remember an admin screen's hook suffix so assets load on it.
+	 * Called with the value returned by add_menu_page() / add_submenu_page().
+	 *
+	 * @since 1.4.4
+	 * @param string|false $hook Hook suffix.
+	 * @return void
+	 */
+	public static function register_screen( $hook ) {
+		if ( $hook ) {
+			self::$screens[] = (string) $hook;
+		}
+	}
+
+	/**
+	 * Read the `fid` request value: a form ID, 0 for all forms, or 'none'
+	 * for entries that belong to no form (since 1.4.4).
+	 *
+	 * @since 1.4.4
+	 * @param mixed $raw Request value, already unslashed.
+	 * @return int|string
+	 */
+	public static function read_fid( $raw ) {
+		$raw = is_scalar( $raw ) ? sanitize_key( (string) $raw ) : '';
+		return 'none' === $raw ? 'none' : absint( $raw );
+	}
+
+	/**
+	 * The `fid` value that lists one form's entries: the form ID, or 'none'
+	 * for form ID 0 (0 itself means "all forms").
+	 *
+	 * @since 1.4.4
+	 * @param int $form_id Form ID of an entry group.
+	 * @return int|string
+	 */
+	public static function fid_for_form( $form_id ) {
+		$form_id = absint( $form_id );
+		return $form_id ? $form_id : 'none';
+	}
+
+	/**
+	 * Form title for display: the CF7 form's title, "#ID" for a deleted
+	 * form, or "(No form)" for entries imported without a form.
+	 *
+	 * @since 1.4.3
+	 * @param int $form_id Form ID.
+	 * @return string
+	 */
+	public static function form_title( $form_id ) {
+		$form_id = absint( $form_id );
+		if ( ! $form_id ) {
+			return __( '(No form)', 'entryvault-contact-form-7' );
+		}
+		$title = get_the_title( $form_id );
+		return '' !== $title ? $title : '#' . $form_id;
+	}
+
+	/**
+	 * Readable label for a field name ("your-name" → "Name").
+	 *
+	 * @since 1.4.3
+	 * @param string $name Field name.
+	 * @return string
+	 */
+	private static function field_label( $name ) {
+		$label = str_replace( array( '-', '_' ), ' ', (string) $name );
+		$label = preg_replace( '/^your /i', '', $label );
+		return self::mb_ucfirst( trim( $label ) );
+	}
+
+	/**
+	 * Multibyte-safe ucfirst().
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function mb_ucfirst( $text ) {
+		if ( function_exists( 'mb_substr' ) && function_exists( 'mb_strtoupper' ) ) {
+			return mb_strtoupper( mb_substr( $text, 0, 1, 'UTF-8' ), 'UTF-8' ) . mb_substr( $text, 1, null, 'UTF-8' );
+		}
+		return ucfirst( $text );
 	}
 
 	/* -----------------------------------------------------------------------
@@ -74,7 +199,8 @@ class EVCF7_Admin {
 	 * @return void
 	 */
 	public function register_menus() {
-		add_menu_page(
+		$hooks   = array();
+		$hooks[] = add_menu_page(
 			__( 'EntryVault CF7', 'entryvault-contact-form-7' ),
 			__( 'EntryVault CF7', 'entryvault-contact-form-7' ),
 			'manage_options',
@@ -83,9 +209,17 @@ class EVCF7_Admin {
 			'dashicons-feedback',
 			30
 		);
-		add_submenu_page( 'evcf7-forms', __( 'EntryVault CF7', 'entryvault-contact-form-7' ), __( 'EntryVault CF7', 'entryvault-contact-form-7' ), 'manage_options', 'evcf7-forms', array( $this, 'render_forms_page' ) );
-		add_submenu_page( 'evcf7-forms', __( 'Entries', 'entryvault-contact-form-7' ), '', 'manage_options', 'evcf7-entries', array( $this, 'render_entries_page' ) );
-		add_submenu_page( 'evcf7-forms', __( 'Analytics', 'entryvault-contact-form-7' ), __( 'Analytics', 'entryvault-contact-form-7' ), 'manage_options', 'evcf7-analytics', array( $this, 'render_analytics_page' ) );
+		$hooks[] = add_submenu_page( 'evcf7-forms', __( 'EntryVault CF7', 'entryvault-contact-form-7' ), __( 'EntryVault CF7', 'entryvault-contact-form-7' ), 'manage_options', 'evcf7-forms', array( $this, 'render_forms_page' ) );
+		$entries_hook = add_submenu_page( 'evcf7-forms', __( 'Entries', 'entryvault-contact-form-7' ), '', 'manage_options', 'evcf7-entries', array( $this, 'render_entries_page' ) );
+		if ( $entries_hook ) {
+			add_action( 'load-' . $entries_hook, array( $this, 'add_screen_options' ) );
+		}
+		$hooks[] = $entries_hook;
+		$hooks[] = add_submenu_page( 'evcf7-forms', __( 'Analytics', 'entryvault-contact-form-7' ), __( 'Analytics', 'entryvault-contact-form-7' ), 'manage_options', 'evcf7-analytics', array( $this, 'render_analytics_page' ) );
+
+		foreach ( $hooks as $hook ) {
+			self::register_screen( $hook );
+		}
 	}
 
 	/* -----------------------------------------------------------------------
@@ -95,13 +229,13 @@ class EVCF7_Admin {
 	/**
 	 * Enqueue admin CSS/JS only on this plugin's pages.
 	 *
-	 * Submenu page hooks follow the pattern
-	 * "{$parent_slug}_page_{$submenu_slug}", where $parent_slug is the slug
-	 * registered via add_menu_page() — in this plugin that is 'evcf7-forms'.
-	 * WordPress also sanitizes underscores in the parent slug to hyphens for
-	 * the hook name, so 'evcf7-forms' produces 'evcf7-forms_page_...'.
-	 *
-	 * The top-level page itself uses 'toplevel_page_{$menu_slug}'.
+	 * Since 1.4.4 the screens are recognised by the hook suffixes WordPress
+	 * returned when the menus were registered (register_screen()).
+	 * WordPress builds submenu hook names from the sanitised *title* of the
+	 * top-level menu ("EntryVault CF7" → "entryvault-cf7_page_…"), and that
+	 * title is translatable, so fixed strings cannot work: up to 1.4.3 the
+	 * assets loaded on the landing page only. The old fixed names stay in
+	 * the list as a fallback.
 	 *
 	 * @param string $hook Current admin page hook suffix.
 	 * @return void
@@ -114,6 +248,7 @@ class EVCF7_Admin {
 			'evcf7-forms_page_evcf7-import',
 			'evcf7-forms_page_evcf7-settings',
 		);
+		$pages = array_merge( $pages, self::$screens );
 		if ( ! in_array( $hook, $pages, true ) ) {
 			return;
 		}
@@ -121,18 +256,11 @@ class EVCF7_Admin {
 		wp_enqueue_style( 'evcf7-admin', EVCF7_PLUGIN_URL . 'assets/css/admin.css', array(), EVCF7_VERSION );
 
 		/*
-		 * ALL plugin CSS is also output via wp_add_inline_style() against the
-		 * always-loaded 'wp-admin' handle. This guarantees the full UI renders
-		 * correctly even if admin.css fails to load (path issue, CDN, object
-		 * cache, or in-browser environments like WordPress Playground where
-		 * external stylesheets may not resolve reliably).
-		 *
-		 * wp_add_inline_style() is the correct WP API — no raw <style> tags.
-		 * Colours use literal hex values (no CSS custom properties) so they
-		 * work in all browsers and environments without a cascade dependency.
-		 */
-		/*
 		 * Minimal inline CSS — only styles that WP core doesn't provide.
+		 * Printed once, right after admin.css, so it applies even if the
+		 * stylesheet file fails to load (the inline block is part of the
+		 * page HTML). The single-entry card also carries inline style
+		 * attributes as a further fallback.
 		 * Search box, tablenav, bulk actions, pagination, and buttons are
 		 * all handled by WordPress core admin CSS automatically.
 		 * We only need styles for our custom card layout, the entry detail
@@ -154,7 +282,8 @@ class EVCF7_Admin {
 .evcf7-entry-main{flex:1;min-width:0;}
 .evcf7-entry-sidebar{width:240px;flex-shrink:0;}
 /* ── Table tweaks ───────────────────────────────────────────────────── */
-.evcf7-date-link{color:#2271b1;text-decoration:none;white-space:nowrap;}
+.evcf7-date-link{color:#2271b1;text-decoration:none;}
+.evcf7-nowrap{white-space:nowrap;}
 .evcf7-date-link:hover{text-decoration:underline;}
 .evcf7-row-link{color:#2271b1;font-weight:600;text-decoration:none;}
 .evcf7-row-link:hover{text-decoration:underline;}
@@ -179,17 +308,15 @@ class EVCF7_Admin {
 }
 ';
 		wp_add_inline_style( 'evcf7-admin', $all_css );
-		// Also attach to 'wp-admin' (always loaded on every admin page) as a fallback.
-		wp_add_inline_style( 'wp-admin', $all_css );
-		// Attach the same CSS to 'wp-admin' (always loaded on every admin page)
-		// as a guaranteed fallback in case our own stylesheet handle fails.
-		wp_add_inline_style( 'wp-admin', $all_css );
 		wp_enqueue_script( 'evcf7-admin', EVCF7_PLUGIN_URL . 'assets/js/admin.js', array( 'jquery' ), EVCF7_VERSION, true );
 		wp_localize_script(
 			'evcf7-admin',
 			'evcf7',
 			array(
 				'confirm_delete' => __( 'Are you sure you want to delete the selected entries? This cannot be undone.', 'entryvault-contact-form-7' ),
+				/* translators: %d: number of selected entries */
+				'confirm_bulk'   => __( 'Delete %d selected entries? This cannot be undone.', 'entryvault-contact-form-7' ),
+				'confirm_bulk_1' => __( 'Delete the selected entry? This cannot be undone.', 'entryvault-contact-form-7' ),
 			)
 		);
 	}
@@ -230,7 +357,7 @@ class EVCF7_Admin {
 				wp_die( esc_html__( 'Permission denied.', 'entryvault-contact-form-7' ) );
 			}
 
-			$fid = isset( $_GET['fid'] ) ? absint( $_GET['fid'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce already verified above via check_admin_referer().
+			$fid = isset( $_GET['fid'] ) ? self::read_fid( wp_unslash( $_GET['fid'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce already verified above via check_admin_referer(); read_fid() sanitizes.
 
 			EVCF7_Database::delete_entries( $eid );
 
@@ -263,7 +390,7 @@ class EVCF7_Admin {
 			}
 
 			$ids = isset( $_POST['entry_ids'] ) ? array_map( 'absint', (array) $_POST['entry_ids'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce already verified above via check_admin_referer().
-			$fid = isset( $_POST['fid'] ) ? absint( $_POST['fid'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce already verified above via check_admin_referer().
+			$fid = isset( $_POST['fid'] ) ? self::read_fid( wp_unslash( $_POST['fid'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce already verified above via check_admin_referer(); read_fid() sanitizes.
 
 			if ( ! empty( $ids ) ) {
 				EVCF7_Database::delete_entries( $ids );
@@ -318,8 +445,8 @@ class EVCF7_Admin {
 					<?php foreach ( $analytics as $row ) : ?>
 						<?php
 						$fid    = absint( $row->form_id );
-						$title  = get_the_title( $fid ) ?: ( $fid ? '#' . $fid : __( '(No form)', 'entryvault-contact-form-7' ) );
-						$eurl   = admin_url( 'admin.php?page=evcf7-entries&fid=' . $fid );
+						$title  = self::form_title( $fid );
+						$eurl   = admin_url( 'admin.php?page=evcf7-entries&fid=' . self::fid_for_form( $fid ) );
 						$unread = (int) $row->unread;
 						?>
 						<tr>
@@ -375,7 +502,7 @@ class EVCF7_Admin {
 			return;
 		}
 
-		$fid = isset( $_GET['fid'] ) ? absint( $_GET['fid'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only filter parameter (which form to display); no data is changed.
+		$fid = isset( $_GET['fid'] ) ? self::read_fid( wp_unslash( $_GET['fid'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only filter parameter (which form to display; 'none' = entries without a form); read_fid() sanitizes.
 
 		// Single-entry detail view.
 		if ( ! empty( $_GET['entry_id'] ) && isset( $_GET['action'] ) && 'view' === $_GET['action'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing to the detail view; no data is changed.
@@ -383,40 +510,23 @@ class EVCF7_Admin {
 			return;
 		}
 
-		$form_title = $fid ? ( get_the_title( $fid ) ?: '#' . $fid ) : __( 'All Forms', 'entryvault-contact-form-7' );
+		$form_title = $fid ? self::form_title( $fid ) : __( 'All Forms', 'entryvault-contact-form-7' );
 
 		/*
 		 * One-time success notices.
-		 * These query args (?deleted=1, ?evcf7_imported=…) are appended by
-		 * wp_safe_redirect() in handle_actions() / the importer AFTER the
-		 * nonce-protected action already completed. By the time this code
+		 * The ?deleted=N query arg is appended by wp_safe_redirect() in
+		 * handle_actions() AFTER the nonce-protected action already completed. By the time this code
 		 * runs the action is over; we are only displaying its result.
 		 */
 		if ( ! empty( $_GET['deleted'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only one-time notice appended by wp_safe_redirect() after a nonce-verified action; nothing is changed here.
 			$n = absint( $_GET['deleted'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- see note above.
 			printf(
-				'<div class="notice notice-success is-dismissible"><p>%s</p></div>',
+				'<div class="notice notice-success is-dismissible evcf7-autodismiss"><p>%s</p></div>',
 				esc_html(
 					sprintf(
 						/* translators: %d: number of entries deleted */
 						_n( '%d entry deleted.', '%d entries deleted.', $n, 'entryvault-contact-form-7' ),
 						$n
-					)
-				)
-			);
-		}
-
-		if ( ! empty( $_GET['evcf7_imported'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only one-time notice appended by wp_safe_redirect() after a nonce-verified import; nothing is changed here.
-			$imp  = absint( $_GET['evcf7_imported'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- see note above.
-			$skip = isset( $_GET['evcf7_skipped'] ) ? absint( $_GET['evcf7_skipped'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- see note above.
-			printf(
-				'<div class="notice notice-success is-dismissible"><p>%s</p></div>',
-				esc_html(
-					sprintf(
-						/* translators: 1: number of entries imported, 2: number of entries skipped */
-						__( 'Import complete: %1$d imported, %2$d skipped.', 'entryvault-contact-form-7' ),
-						$imp,
-						$skip
 					)
 				)
 			);
@@ -462,6 +572,12 @@ class EVCF7_Admin {
 		?>
 		<div class="wrap evcf7-wrap">
 			<h1 class="wp-heading-inline"><?php echo esc_html( $form_title ); ?></h1>
+			<?php if ( $status_f ) : ?>
+				<span class="subtitle">
+					<?php echo esc_html( 'unread' === $status_f ? __( 'Unread only', 'entryvault-contact-form-7' ) : __( 'Read only', 'entryvault-contact-form-7' ) ); ?>
+					(<a href="<?php echo esc_url( remove_query_arg( array( 'status', 'paged' ) ) ); ?>"><?php esc_html_e( 'show all', 'entryvault-contact-form-7' ); ?></a>)
+				</span>
+			<?php endif; ?>
 			<hr class="wp-header-end">
 
 			<!--
@@ -478,6 +594,9 @@ class EVCF7_Admin {
 			<form id="evcf7-filter-form" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 				<input type="hidden" name="page" value="evcf7-entries">
 				<input type="hidden" name="fid"  value="<?php echo esc_attr( $fid ); ?>">
+				<?php if ( $status_f ) : ?>
+					<input type="hidden" name="status" value="<?php echo esc_attr( $status_f ); ?>">
+				<?php endif; ?>
 
 				<div class="tablenav top">
 					<div class="alignleft actions">
@@ -525,15 +644,13 @@ class EVCF7_Admin {
 
 	/* -----------------------------------------------------------------------
 	 * Page: Single entry detail
-	/* -----------------------------------------------------------------------
-	 * Page: Single entry detail
 	 * -------------------------------------------------------------------- */
 
 	/**
 	 * Render the single-entry detail card.
 	 *
 	 * @param int $entry_id Entry ID (already validated as an integer by the caller).
-	 * @param int $fid      Form ID for the back-link (0 = derive from entry).
+	 * @param int|string $fid Form ID for the back-link (0 = derive from entry, 'none' = no form).
 	 * @return void
 	 */
 	private function render_single_entry( $entry_id, $fid = 0 ) {
@@ -549,8 +666,9 @@ class EVCF7_Admin {
 			$entry->status = 'read';
 		}
 
-		$fid        = $fid ?: (int) $entry->form_id;
-		$form_title = get_the_title( $fid ) ?: '#' . $fid;
+		$fid        = $fid ? $fid : self::fid_for_form( $entry->form_id );
+		$form_title = self::form_title( $fid );
+		$date_text  = EVCF7_Dates::display( $entry->created_at, $entry->fields );
 		$back_url   = admin_url( 'admin.php?page=evcf7-entries&fid=' . $fid );
 		$delete_url = wp_nonce_url(
 			add_query_arg( array( 'page' => 'evcf7-entries', 'action' => 'delete', 'entry_id' => $entry_id, 'fid' => $fid ), admin_url( 'admin.php' ) ),
@@ -569,27 +687,11 @@ class EVCF7_Admin {
 		$mail_status = isset( $entry->fields['_mail_status'] ) ? $entry->fields['_mail_status'] : 'mail_sent';
 
 		/*
-		 * Admin notices from OTHER plugins (e.g. license warnings) are injected
-		 * by WordPress via the `admin_notices` hook which fires inside the first
-		 * <div class="wrap"> it encounters. That causes foreign notice HTML to
-		 * appear inside our card layout and break it visually.
-		 *
-		 * Fix: capture everything WordPress would print through that hook, then
-		 * output it ABOVE our own <div class="wrap"> so it sits in the normal
-		 * WP notice area and never touches our card.
+		 * WordPress has already printed admin notices before this page
+		 * callback runs; its JavaScript moves them below the (hidden)
+		 * .wp-header-end marker, so they sit above the card. They are not
+		 * printed a second time here (fixed in 1.4.3).
 		 */
-		ob_start();
-		do_action( 'admin_notices' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- re-firing WordPress core's own 'admin_notices' hook (not a custom plugin hook) to capture and reposition output from other plugins.
-		do_action( 'all_admin_notices' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- re-firing WordPress core's own 'all_admin_notices' hook (not a custom plugin hook) to capture and reposition output from other plugins.
-		$captured_notices = ob_get_clean();
-
-		// Prevent WordPress from firing these hooks again after our wrap div opens.
-		remove_all_actions( 'admin_notices' );
-		remove_all_actions( 'all_admin_notices' );
-
-		// Output captured notices above our card wrapper. This is trusted HTML
-		// already generated (and escaped) by other plugins via core hooks.
-		echo $captured_notices; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- trusted HTML from admin_notices hook, escaped by originating plugins.
 		?>
 		<div class="wrap evcf7-wrap evcf7-single">
 			<hr class="wp-header-end" style="display:none;margin:0;padding:0;border:none;">
@@ -604,11 +706,11 @@ class EVCF7_Admin {
 						<!-- Card header -->
 						<div style="display:flex;align-items:center;gap:12px;padding:16px 20px;background:#f6f7f7;border-bottom:1px solid #dcdcde;">
 							<div style="width:36px;height:36px;border-radius:50%;background:#2271b1;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-								<span style="color:#fff;font-size:16px;font-weight:700;line-height:1;"><?php echo esc_html( strtoupper( substr( $form_title, 0, 1 ) ) ); ?></span>
+								<span style="color:#fff;font-size:16px;font-weight:700;line-height:1;"><?php echo esc_html( absint( $fid ) ? self::mb_ucfirst( function_exists( 'mb_substr' ) ? mb_substr( $form_title, 0, 1, 'UTF-8' ) : substr( $form_title, 0, 1 ) ) : '#' ); ?></span>
 							</div>
 							<div style="flex:1;min-width:0;">
 								<h2 style="margin:0;font-size:15px;font-weight:600;color:#1d2327;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><?php echo esc_html( $form_title ); ?></h2>
-								<p style="margin:2px 0 0;font-size:12px;color:#646970;"><?php echo esc_html( $entry->created_at ); ?></p>
+								<p style="margin:2px 0 0;font-size:12px;color:#646970;"><?php echo esc_html( $date_text ); ?></p>
 							</div>
 							<?php if ( $cfdb7_id ) : ?>
 								<span style="font-size:11px;font-weight:600;color:#2271b1;background:#f0f6fc;border:1px solid #b3d3f0;border-radius:20px;padding:3px 12px;white-space:nowrap;flex-shrink:0;"><?php echo esc_html( 'CFDB7 #' . $cfdb7_id ); ?></span>
@@ -640,7 +742,7 @@ class EVCF7_Admin {
 									<div style="display:grid;grid-template-columns:1fr 1fr;gap:0;padding:0;">
 										<?php foreach ( $short_fields as $name => $value ) : ?>
 											<div style="padding:14px 20px;border-bottom:1px solid #f0f0f1;">
-												<div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#9ca3af;margin-bottom:5px;"><?php echo esc_html( ucfirst( str_replace( array( '-', '_', 'your ' ), array( ' ', ' ', '' ), $name ) ) ); ?></div>
+												<div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#9ca3af;margin-bottom:5px;"><?php echo esc_html( self::field_label( $name ) ); ?></div>
 												<div style="font-size:14px;color:#1d2327;font-weight:500;word-break:break-word;"><?php echo esc_html( $value ); ?></div>
 											</div>
 										<?php endforeach; ?>
@@ -650,8 +752,8 @@ class EVCF7_Admin {
 								<?php foreach ( $long_fields as $name => $value ) : ?>
 									<!-- Long fields: full-width -->
 									<div style="padding:16px 20px;border-bottom:1px solid #f0f0f1;">
-										<div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#9ca3af;margin-bottom:8px;"><?php echo esc_html( ucfirst( str_replace( array( '-', '_', 'your ' ), array( ' ', ' ', '' ), $name ) ) ); ?></div>
-										<div style="font-size:14px;color:#1d2327;line-height:1.7;white-space:pre-wrap;word-break:break-word;background:#f9fafb;border-radius:4px;padding:14px 16px;border-left:3px solid #2271b1;"><?php echo nl2br( esc_html( $value ) ); ?></div>
+										<div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#9ca3af;margin-bottom:8px;"><?php echo esc_html( self::field_label( $name ) ); ?></div>
+										<div style="font-size:14px;color:#1d2327;line-height:1.7;white-space:pre-wrap;word-break:break-word;background:#f9fafb;border-radius:4px;padding:14px 16px;border-left:3px solid #2271b1;"><?php echo esc_html( $value ); /* pre-wrap keeps the line breaks; nl2br() doubled them (fixed in 1.4.4). */ ?></div>
 									</div>
 								<?php endforeach; ?>
 
@@ -663,7 +765,7 @@ class EVCF7_Admin {
 							<a href="<?php echo esc_url( $back_url ); ?>" class="button button-secondary" style="display:inline-flex;align-items:center;gap:6px;">
 								&#8592; <?php esc_html_e( 'Back to Entries', 'entryvault-contact-form-7' ); ?>
 							</a>
-							<a href="<?php echo esc_url( $delete_url ); ?>" class="button evcf7-delete-confirm" style="background:#d63638;color:#fff;border-color:#d63638;display:inline-flex;align-items:center;gap:6px;" onclick="return confirm('<?php echo esc_js( __( 'Delete this entry? This cannot be undone.', 'entryvault-contact-form-7' ) ); ?>');">
+							<a href="<?php echo esc_url( $delete_url ); ?>" class="button" style="background:#d63638;color:#fff;border-color:#d63638;display:inline-flex;align-items:center;gap:6px;" onclick="return confirm('<?php echo esc_js( __( 'Delete this entry? This cannot be undone.', 'entryvault-contact-form-7' ) ); ?>');">
 								&#128465; <?php esc_html_e( 'Delete Entry', 'entryvault-contact-form-7' ); ?>
 							</a>
 						</div>
@@ -707,7 +809,7 @@ class EVCF7_Admin {
 
 							<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
 								<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#9ca3af;margin-bottom:4px;"><?php esc_html_e( 'Submitted', 'entryvault-contact-form-7' ); ?></div>
-								<div style="font-size:13px;color:#1d2327;"><?php echo esc_html( $entry->created_at ); ?></div>
+								<div style="font-size:13px;color:#1d2327;" title="<?php echo esc_attr( sprintf( /* translators: %s: date as stored in the database */ __( 'Stored value: %s', 'entryvault-contact-form-7' ), $entry->created_at ) ); ?>"><?php echo esc_html( $date_text ); ?></div>
 							</div>
 
 							<div style="padding:12px 16px;border-bottom:1px solid #f0f0f1;">
@@ -758,7 +860,7 @@ class EVCF7_Admin {
 		$analytics = EVCF7_Database::get_analytics();
 		$total_all = (int) array_sum( array_column( (array) $analytics, 'total' ) );
 		?>
-		<div class="wrap evcf7-wrap">
+		<div class="wrap evcf7-wrap evcf7-analytics">
 			<h1><?php esc_html_e( 'EntryVault – Analytics', 'entryvault-contact-form-7' ); ?></h1>
 
 			<div class="evcf7-stat-box">
@@ -779,9 +881,9 @@ class EVCF7_Admin {
 					<?php foreach ( $analytics as $row ) : ?>
 						<?php
 						$fid   = absint( $row->form_id );
-						$title = get_the_title( $fid ) ?: '#' . $fid;
+						$title = self::form_title( $fid );
 						$pct   = $total_all ? round( $row->total / $total_all * 100, 1 ) : 0;
-						$eurl  = admin_url( 'admin.php?page=evcf7-entries&fid=' . $fid );
+						$eurl  = admin_url( 'admin.php?page=evcf7-entries&fid=' . self::fid_for_form( $fid ) );
 						?>
 						<tr>
 							<td><a href="<?php echo esc_url( $eurl ); ?>"><?php echo esc_html( $title ); ?></a></td>

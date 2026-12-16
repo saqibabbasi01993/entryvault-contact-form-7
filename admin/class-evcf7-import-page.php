@@ -22,7 +22,7 @@ class EVCF7_Import_Page {
 	}
 
 	public function register_menu() {
-		add_submenu_page(
+		$hook = add_submenu_page(
 			'evcf7-forms',
 			__( 'Import CSV', 'entryvault-contact-form-7' ),
 			__( 'Import CSV', 'entryvault-contact-form-7' ),
@@ -30,6 +30,7 @@ class EVCF7_Import_Page {
 			'evcf7-import',
 			array( $this, 'render' )
 		);
+		EVCF7_Admin::register_screen( $hook );
 	}
 
 	/**
@@ -76,6 +77,8 @@ class EVCF7_Import_Page {
 				)
 			);
 			echo '</strong></p></div>';
+
+			$this->render_report();
 		}
 
 		$err_labels = array(
@@ -115,8 +118,8 @@ class EVCF7_Import_Page {
 						</tr>
 					</thead>
 					<tbody>
-						<tr><td><code>Id</code></td>      <td><code>_cfdb7_id</code></td>         <td><?php esc_html_e( 'Hidden meta – used for duplicate detection', 'entryvault-contact-form-7' ); ?></td></tr>
-						<tr><td><code>Date</code></td>    <td><?php esc_html_e( 'created_at', 'entryvault-contact-form-7' ); ?></td> <td><?php esc_html_e( 'UTC datetime, preserved exactly', 'entryvault-contact-form-7' ); ?></td></tr>
+						<tr><td><code>Id</code></td>      <td><code>_cfdb7_id</code></td>         <td><?php esc_html_e( 'Hidden meta – used for duplicate detection (EntryVault files: stored as _evcf7_source_id and matched together with the date)', 'entryvault-contact-form-7' ); ?></td></tr>
+						<tr><td><code>Date</code></td>    <td><?php esc_html_e( 'created_at', 'entryvault-contact-form-7' ); ?></td> <td><?php esc_html_e( 'YYYY-MM-DD HH:MM:SS. CFDB7 files: site time, converted to UTC. EntryVault files: UTC, kept as is.', 'entryvault-contact-form-7' ); ?></td></tr>
 						<tr><td><code>Status</code></td>  <td><code>read</code> / <code>unread</code></td> <td><?php esc_html_e( 'Read/unread state preserved from original', 'entryvault-contact-form-7' ); ?></td></tr>
 						<tr><td><code>Name</code></td>    <td><code>your-name</code></td>         <td><?php esc_html_e( 'Standard CF7 field – shown in Name column', 'entryvault-contact-form-7' ); ?></td></tr>
 						<tr><td><code>Email</code></td>   <td><code>your-email</code></td>        <td><?php esc_html_e( 'Standard CF7 field', 'entryvault-contact-form-7' ); ?></td></tr>
@@ -160,6 +163,25 @@ class EVCF7_Import_Page {
 							</td>
 						</tr>
 						<tr>
+							<th scope="row"><?php esc_html_e( 'File Source', 'entryvault-contact-form-7' ); ?></th>
+							<td>
+								<fieldset>
+									<legend class="screen-reader-text"><?php esc_html_e( 'File Source', 'entryvault-contact-form-7' ); ?></legend>
+									<label>
+										<input type="radio" name="evcf7_source" value="cfdb7" checked>
+										<?php esc_html_e( 'Exported from CFDB7 (dates in site time)', 'entryvault-contact-form-7' ); ?>
+									</label><br>
+									<label>
+										<input type="radio" name="evcf7_source" value="entryvault">
+										<?php esc_html_e( 'Exported from EntryVault (dates in UTC)', 'entryvault-contact-form-7' ); ?>
+									</label>
+									<p class="description">
+										<?php esc_html_e( 'Choose EntryVault when you re-import a CSV made with the Export CSV button, for example to move entries to another site. Rows that are already on this site are skipped.', 'entryvault-contact-form-7' ); ?>
+									</p>
+								</fieldset>
+							</td>
+						</tr>
+						<tr>
 							<th scope="row">
 								<label for="evcf7_form_id">
 									<?php esc_html_e( 'Assign to Form', 'entryvault-contact-form-7' ); ?>
@@ -185,11 +207,6 @@ class EVCF7_Import_Page {
 				</table>
 
 				<p class="submit">
-					<!--
-						FIX: Use value="1" on the submit button so $_POST['evcf7_import_submit']
-						is the string "1" (truthy) instead of "" (falsy).
-						The old code used empty() which treated "" as empty and never ran the import.
-					-->
 					<input type="submit"
 					       name="evcf7_import_submit"
 					       value="<?php esc_attr_e( 'Import CSV', 'entryvault-contact-form-7' ); ?>"
@@ -215,7 +232,7 @@ class EVCF7_Import_Page {
 						<?php foreach ( $stats as $row ) :
 							$fid   = absint( $row->form_id );
 							$label = get_the_title( $fid ) ?: ( $fid ? '#' . $fid : __( '(No form)', 'entryvault-contact-form-7' ) );
-							$eurl  = admin_url( 'admin.php?page=evcf7-entries&fid=' . $fid );
+							$eurl  = admin_url( 'admin.php?page=evcf7-entries&fid=' . EVCF7_Admin::fid_for_form( $fid ) );
 						?>
 						<tr>
 							<td><a href="<?php echo esc_url( $eurl ); ?>"><?php echo esc_html( $label ); ?></a></td>
@@ -228,5 +245,56 @@ class EVCF7_Import_Page {
 			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Show the row-level report of the last import by this user (since 1.4.3).
+	 * The report is stored in a transient by EVCF7_Importer and shown once.
+	 *
+	 * @return void
+	 */
+	private function render_report() {
+		if ( empty( $_GET['evcf7_report'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only one-time notice; nothing is changed here.
+			return;
+		}
+
+		$key    = 'evcf7_import_report_' . get_current_user_id();
+		$report = get_transient( $key );
+		delete_transient( $key );
+
+		if ( ! is_array( $report ) || empty( $report['issues'] ) ) {
+			return;
+		}
+
+		echo '<div class="notice notice-warning is-dismissible"><p><strong>';
+		echo esc_html(
+			sprintf(
+				/* translators: %d: number of rows with a problem */
+				_n( '%d row needs attention:', '%d rows need attention:', (int) $report['issues_total'], 'entryvault-contact-form-7' ),
+				(int) $report['issues_total']
+			)
+		);
+		echo '</strong></p><ul style="list-style:disc;margin-left:2em;">';
+		foreach ( $report['issues'] as $issue ) {
+			echo '<li>' . esc_html(
+				sprintf(
+					/* translators: 1: CSV row number, 2: reason */
+					__( 'Row %1$d: %2$s', 'entryvault-contact-form-7' ),
+					(int) $issue['row'],
+					(string) $issue['message']
+				)
+			) . '</li>';
+		}
+		echo '</ul>';
+		if ( (int) $report['issues_total'] > count( $report['issues'] ) ) {
+			echo '<p>' . esc_html(
+				sprintf(
+					/* translators: %d: number of further rows not listed */
+					__( '…and %d more.', 'entryvault-contact-form-7' ),
+					(int) $report['issues_total'] - count( $report['issues'] )
+				)
+			) . '</p>';
+		}
+		echo '</div>';
 	}
 }

@@ -2,7 +2,9 @@
 /**
  * REST API endpoints for EntryVault CF7.
  *
- * Namespace : cf7em/v1
+ * Namespaces: evcf7/v1 and cf7em/v1 (identical routes). The readme of
+ *             earlier versions documented cf7em/v1 while the code served
+ *             evcf7/v1; since 1.4.3 both are served so neither breaks.
  * Endpoints :
  *   GET  /entries           – paginated list
  *   GET  /entries/{id}      – single entry
@@ -27,6 +29,12 @@ class EVCF7_Rest_API {
 
 	const REST_NAMESPACE = 'evcf7/v1';
 
+	/** Older namespace documented in the readme; served too (since 1.4.3). */
+	const REST_NAMESPACE_LEGACY = 'cf7em/v1';
+
+	/** Accepted date parameter: Y-m-d, optionally with a time (only the date part is used). */
+	const DATE_PATTERN = '^(\\d{4}-\\d{2}-\\d{2}([ T]\\d{2}:\\d{2}(:\\d{2})?)?)?$';
+
 	/** @return EVCF7_Rest_API */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -46,9 +54,21 @@ class EVCF7_Rest_API {
 	 * @return void
 	 */
 	public function register_routes() {
-		// GET /cf7em/v1/entries
+		foreach ( array( self::REST_NAMESPACE, self::REST_NAMESPACE_LEGACY ) as $route_namespace ) {
+			$this->register_namespace( $route_namespace );
+		}
+	}
+
+	/**
+	 * Register every route under one namespace.
+	 *
+	 * @param string $route_namespace REST namespace.
+	 * @return void
+	 */
+	private function register_namespace( $route_namespace ) {
+		// GET /entries
 		register_rest_route(
-			self::REST_NAMESPACE,
+			$route_namespace,
 			'/entries',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
@@ -56,8 +76,10 @@ class EVCF7_Rest_API {
 				'permission_callback' => array( $this, 'admin_permissions' ),
 				'args'                => array(
 					'form_id'   => array( 'type' => 'integer', 'default' => 0 ),
-					'date_from' => array( 'type' => 'string',  'default' => '' ),
-					'date_to'   => array( 'type' => 'string',  'default' => '' ),
+					'date_from' => array( 'type' => 'string',  'default' => '', 'pattern' => self::DATE_PATTERN ),
+					'date_to'   => array( 'type' => 'string',  'default' => '', 'pattern' => self::DATE_PATTERN ),
+					'status'    => array( 'type' => 'string',  'default' => '', 'enum' => array( '', 'read', 'unread' ) ),
+					'orderby'   => array( 'type' => 'string',  'default' => 'created_at', 'enum' => array( 'id', 'form_id', 'status', 'created_at' ) ),
 					'search'    => array( 'type' => 'string',  'default' => '' ),
 					'per_page'  => array( 'type' => 'integer', 'default' => 20, 'minimum' => 1, 'maximum' => 100 ),
 					'page'      => array( 'type' => 'integer', 'default' => 1,  'minimum' => 1 ),
@@ -66,9 +88,9 @@ class EVCF7_Rest_API {
 			)
 		);
 
-		// GET /cf7em/v1/entries/{id}
+		// GET|DELETE /entries/{id}
 		register_rest_route(
-			self::REST_NAMESPACE,
+			$route_namespace,
 			'/entries/(?P<id>\d+)',
 			array(
 				array(
@@ -90,9 +112,9 @@ class EVCF7_Rest_API {
 			)
 		);
 
-		// GET /cf7em/v1/analytics
+		// GET /analytics
 		register_rest_route(
-			self::REST_NAMESPACE,
+			$route_namespace,
 			'/analytics',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
@@ -123,8 +145,10 @@ class EVCF7_Rest_API {
 	public function get_entries( WP_REST_Request $request ) {
 		$args   = array(
 			'form_id'   => $request->get_param( 'form_id' ),
-			'date_from' => $request->get_param( 'date_from' ),
-			'date_to'   => $request->get_param( 'date_to' ),
+			'date_from' => substr( (string) $request->get_param( 'date_from' ), 0, 10 ),
+			'date_to'   => substr( (string) $request->get_param( 'date_to' ), 0, 10 ),
+			'status'    => $request->get_param( 'status' ),
+			'orderby'   => $request->get_param( 'orderby' ),
 			'search'    => $request->get_param( 'search' ),
 			'per_page'  => $request->get_param( 'per_page' ),
 			'page'      => $request->get_param( 'page' ),
@@ -188,6 +212,7 @@ class EVCF7_Rest_API {
 				'form_id'    => (int) $row->form_id,
 				'form_title' => get_the_title( (int) $row->form_id ) ?: '#' . $row->form_id,
 				'total'      => (int) $row->total,
+				'unread'     => (int) $row->unread,
 			);
 		}
 

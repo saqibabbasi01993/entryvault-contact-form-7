@@ -18,17 +18,19 @@
  *   Message → your-message
  *   others  → lower-cased, space→hyphen field name
  *
- * Bugs fixed vs previous version
- * --------------------------------
- * 1. isset() used instead of empty() for the submit-button check –
- *    <button> with no value= attribute posts an empty string; empty('') is
- *    TRUE so the old handler returned immediately without doing anything.
- * 2. SplFileObject used instead of fgetcsv() so UTF-8 / Cyrillic content
- *    is read byte-for-byte without locale-dependent misinterpretation.
- * 3. \r\n normalised to \n inside field values before storing.
- * 4. wp_sanitize_textarea_field (not wp_kses_post) used for message bodies
- *    so HTML entities in spam messages are preserved as text, not stripped
- *    or partially corrupted.
+ * File source (since 1.4.3), chosen on the Import screen:
+ *   cfdb7      (default) A CSV exported by CFDB7. Dates are site-local time
+ *              and are converted to UTC. Duplicates: the Id already exists
+ *              as `_cfdb7_id` (unchanged rule).
+ *   entryvault A CSV exported by EntryVault. Dates are already UTC. The Id
+ *              is stored as `_evcf7_source_id`; duplicates are rows whose
+ *              Id, date and values match an existing entry (see
+ *              EVCF7_Database::existing_source_pairs()).
+ * Every imported entry gets the `_evcf7_date_utc` marker (its date is UTC).
+ *
+ * Rows are read one at a time and processed in batches of 200, with one
+ * duplicate-check query per batch. Dates that are not recognised are
+ * imported with the current time, as before 1.4.3, and reported.
  *
  * @package EVCF7_Plugin
  * @since   1.0.0
@@ -140,7 +142,25 @@ class EVCF7_Importer {
 		}
 
 		$form_id = isset( $_POST['evcf7_form_id'] ) ? absint( $_POST['evcf7_form_id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce already verified above via check_admin_referer().
-		$result  = $this->import_csv( $tmp_name, $form_id );
+		$source  = ( isset( $_POST['evcf7_source'] ) && 'entryvault' === sanitize_key( wp_unslash( $_POST['evcf7_source'] ) ) ) ? 'entryvault' : 'cfdb7'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce already verified above via check_admin_referer().
+
+		if ( function_exists( 'wp_raise_memory_limit' ) ) {
+			wp_raise_memory_limit( 'admin' );
+		}
+
+		$result = $this->import_csv( $tmp_name, $form_id, $source );
+
+		// Row-level report for the result screen (not in the URL).
+		set_transient(
+			'evcf7_import_report_' . get_current_user_id(),
+			array(
+				'issues'       => $result['issues'],
+				'issues_total' => $result['issues_total'],
+				'bad_dates'    => $result['bad_dates'],
+				'source'       => $source,
+			),
+			HOUR_IN_SECONDS
+		);
 
 		wp_safe_redirect( add_query_arg(
 			array(
@@ -148,6 +168,7 @@ class EVCF7_Importer {
 				'evcf7_imported' => $result['imported'],
 				'evcf7_skipped'  => $result['skipped'],
 				'evcf7_errors'   => $result['errors'],
+				'evcf7_report'   => 1,
 			),
 			admin_url( 'admin.php' )
 		) );
@@ -158,39 +179,47 @@ class EVCF7_Importer {
 	 * Core import logic
 	 * -------------------------------------------------------------------- */
 
+	/** Rows processed per batch. */
+	const BATCH = 200;
+
+	/** At most this many row issues are kept for the report. */
+	const MAX_ISSUES = 20;
+
 	/**
-	 * Parse a CFDB7 CSV file and insert rows into the database.
+	 * Parse a CFDB7 (or EntryVault) CSV file and insert rows into the database.
 	 *
 	 * @param string $filepath Absolute server path to the uploaded file.
 	 * @param int    $form_id  CF7 form post ID to assign entries to (0 = none).
-	 * @return array { imported: int, skipped: int, errors: int }
+	 * @param string $source   'cfdb7' (default) or 'entryvault'. Since 1.4.3.
+	 * @return array { imported: int, skipped: int, errors: int, bad_dates: int,
+	 *                 issues: array[], issues_total: int }
 	 */
-	public function import_csv( $filepath, $form_id = 0 ) {
-		$imported = 0;
-		$skipped  = 0;
-		$errors   = 0;
+	public function import_csv( $filepath, $form_id = 0, $source = 'cfdb7' ) {
+		$this->result = array(
+			'imported'     => 0,
+			'skipped'      => 0,
+			'errors'       => 0,
+			'bad_dates'    => 0,
+			'issues'       => array(),
+			'issues_total' => 0,
+		);
+		$source = 'entryvault' === $source ? 'entryvault' : 'cfdb7';
 
 		if ( ! is_readable( $filepath ) ) {
-			return compact( 'imported', 'skipped', 'errors' );
+			return $this->result;
 		}
 
 		/*
-		 * BUG FIX #2
-		 * Use SplFileObject instead of fopen() + fgetcsv().
-		 * PHP's fgetcsv() relies on the system locale for character width
-		 * when the mbstring extension is active (mbstring.func_overload).
-		 * This causes multi-byte UTF-8 characters (Cyrillic, Arabic, CJK …)
-		 * inside quoted CSV fields to be split at wrong byte boundaries,
-		 * producing garbled text or incorrectly terminated rows.
-		 * SplFileObject::fgetcsv() is not affected by func_overload and
-		 * reads raw bytes, which is exactly what we need for UTF-8 CSV.
+		 * SplFileObject::fgetcsv() reads raw bytes and is not affected by
+		 * mbstring.func_overload, so multi-byte UTF-8 text inside quoted
+		 * fields is never split at the wrong byte.
 		 */
 		try {
 			$file = new SplFileObject( $filepath, 'r' );
 			$file->setFlags( SplFileObject::READ_CSV | SplFileObject::SKIP_EMPTY | SplFileObject::READ_AHEAD );
 			$file->setCsvControl( ',', '"', '\\' );
 		} catch ( RuntimeException $e ) {
-			return compact( 'imported', 'skipped', 'errors' );
+			return $this->result;
 		}
 
 		// ── Read & normalise the header row ──────────────────────────────────
@@ -198,18 +227,20 @@ class EVCF7_Importer {
 		$file->next();
 
 		if ( ! is_array( $raw_headers ) || empty( $raw_headers ) ) {
-			return compact( 'imported', 'skipped', 'errors' );
+			return $this->result;
 		}
 
 		// Strip UTF-8 BOM (EF BB BF) from the very first field.
-		$raw_headers[0] = preg_replace( '/^\xEF\xBB\xBF/', '', $raw_headers[0] );
+		$raw_headers[0] = preg_replace( '/^\xEF\xBB\xBF/', '', (string) $raw_headers[0] );
 
-		$headers = array_map( 'trim', $raw_headers );
+		$headers = array_map( 'trim', array_map( 'strval', $raw_headers ) );
 
 		// Identify reserved column positions.
-		$id_col     = array_search( 'Id',     $headers, true );
-		$date_col   = array_search( 'Date',   $headers, true );
-		$status_col = array_search( 'Status', $headers, true );
+		$cols = array(
+			'id'     => array_search( 'Id', $headers, true ),
+			'date'   => array_search( 'Date', $headers, true ),
+			'status' => array_search( 'Status', $headers, true ),
+		);
 
 		// Build index of field columns (everything that is not a reserved col).
 		$reserved   = array( 'Id', 'Date', 'Status' );
@@ -223,40 +254,118 @@ class EVCF7_Importer {
 				: strtolower( str_replace( ' ', '-', $h ) );
 		}
 
-		$total_cols = count( $headers );
+		$ctx = array(
+			'cols'       => $cols,
+			'field_cols' => $field_cols,
+			'total_cols' => count( $headers ),
+			'form_id'    => absint( $form_id ),
+			'source'     => $source,
+		);
 
-		// ── Process data rows ─────────────────────────────────────────────────
+		// ── Process data rows in batches ──────────────────────────────────────
+		$batch   = array();
+		$row_num = 1; // The header is row 1.
+
 		while ( $file->valid() ) {
 			$row = $file->current();
 			$file->next();
+			++$row_num;
 
 			if ( ! is_array( $row ) || empty( array_filter( $row ) ) ) {
 				continue;
 			}
 
+			$batch[] = array( $row_num, $row );
+			if ( count( $batch ) >= self::BATCH ) {
+				$this->process_batch( $batch, $ctx );
+				$batch = array();
+			}
+		}
+		if ( $batch ) {
+			$this->process_batch( $batch, $ctx );
+		}
+
+		unset( $file ); // release file handle
+
+		return $this->result;
+	}
+
+	/** @var array Running totals of the current import. */
+	private $result = array();
+
+	/**
+	 * Record a row-level issue for the report.
+	 *
+	 * @param int    $row_num CSV row number (header = 1).
+	 * @param string $message Plain-text reason.
+	 * @return void
+	 */
+	private function issue( $row_num, $message ) {
+		++$this->result['issues_total'];
+		if ( count( $this->result['issues'] ) < self::MAX_ISSUES ) {
+			$this->result['issues'][] = array( 'row' => (int) $row_num, 'message' => $message );
+		}
+	}
+
+	/**
+	 * Remove the apostrophe the CSV export adds in front of formula-like
+	 * values (see EVCF7_Export::escape_formula()), so values round-trip
+	 * exactly. Only one apostrophe is removed, and only when it is followed
+	 * by apostrophes and then =, +, -, @, tab or carriage return.
+	 *
+	 * @since 1.4.3
+	 * @param string $value Cell value.
+	 * @return string
+	 */
+	public static function unescape_formula( $value ) {
+		if ( preg_match( '/^\'+[=+\-@\t\r]/', $value ) ) {
+			return substr( $value, 1 );
+		}
+		return $value;
+	}
+
+	/**
+	 * Check one batch of rows for duplicates (one query) and insert the rest.
+	 *
+	 * @param array $batch List of array( row number, row cells ).
+	 * @param array $ctx   Column map and options.
+	 * @return void
+	 */
+	private function process_batch( array $batch, array $ctx ) {
+		$cols     = $ctx['cols'];
+		$file_utc = 'entryvault' === $ctx['source'];
+		$prepared = array();
+
+		foreach ( $batch as $item ) {
+			list( $row_num, $row ) = $item;
+
 			// Pad short rows (trailing empty columns stripped by some editors).
-			while ( count( $row ) < $total_cols ) {
+			while ( count( $row ) < $ctx['total_cols'] ) {
 				$row[] = '';
 			}
 
-			// ── Duplicate check ───────────────────────────────────────────────
-			$cfdb7_id = ( false !== $id_col && isset( $row[ $id_col ] ) )
-				? absint( trim( $row[ $id_col ] ) )
+			$source_id = ( false !== $cols['id'] && isset( $row[ $cols['id'] ] ) )
+				? absint( trim( $row[ $cols['id'] ] ) )
 				: 0;
 
-			if ( $cfdb7_id && EVCF7_Database::cfdb7_id_exists( $cfdb7_id ) ) {
-				$skipped++;
-				continue;
+			// ── Date ──────────────────────────────────────────────────────────
+			$raw_date = ( false !== $cols['date'] && isset( $row[ $cols['date'] ] ) ) ? trim( (string) $row[ $cols['date'] ] ) : '';
+			$date     = '';
+			if ( '' !== $raw_date ) {
+				$date = EVCF7_Dates::import_to_utc( $raw_date, $file_utc );
+				if ( '' === $date ) {
+					++$this->result['bad_dates'];
+					/* translators: %s: the date text found in the file */
+					$this->issue( $row_num, sprintf( __( 'Date "%s" not recognised; imported with the current date and time.', 'entryvault-contact-form-7' ), sanitize_text_field( $raw_date ) ) );
+				}
+			}
+			if ( '' === $date ) {
+				$date = current_time( 'mysql', true );
 			}
 
-			// ── Date ──────────────────────────────────────────────────────────
-			$date = ( false !== $date_col && ! empty( trim( $row[ $date_col ] ) ) )
-				? sanitize_text_field( trim( $row[ $date_col ] ) )
-				: current_time( 'mysql', true );
-
 			// ── Status ────────────────────────────────────────────────────────
-			$raw_status = ( false !== $status_col && ! empty( $row[ $status_col ] ) )
-				? strtolower( trim( $row[ $status_col ] ) )
+			$raw_status = ( false !== $cols['status'] && ! empty( $row[ $cols['status'] ] ) )
+				? strtolower( trim( $row[ $cols['status'] ] ) )
 				: 'unread';
 			$status = in_array( $raw_status, array( 'read', 'unread' ), true )
 				? $raw_status
@@ -264,29 +373,71 @@ class EVCF7_Importer {
 
 			// ── Fields ────────────────────────────────────────────────────────
 			$fields = array();
-			foreach ( $field_cols as $idx => $field_name ) {
-				$raw_value = isset( $row[ $idx ] ) ? $row[ $idx ] : '';
+			foreach ( $ctx['field_cols'] as $idx => $field_name ) {
+				$raw_value = isset( $row[ $idx ] ) ? (string) $row[ $idx ] : '';
 
 				/*
-				 * BUG FIX #3 + #4
 				 * Normalise \r\n → \n so stored text displays correctly.
-				 * Use sanitize_textarea_field (not wp_kses_post) so that
-				 * HTML inside spam messages (e.g. <a href=https://…>) is
-				 * stored as text rather than partially stripped by kses.
+				 * sanitize_textarea_field (not wp_kses_post) keeps HTML typed
+				 * into a message as text instead of partially stripping it.
 				 */
+				$raw_value = self::unescape_formula( $raw_value );
 				$raw_value = str_replace( "\r\n", "\n", $raw_value );
-				$raw_value = str_replace( "\r",   "\n", $raw_value );
+				$raw_value = str_replace( "\r", "\n", $raw_value );
 
 				$fields[ $field_name ] = sanitize_textarea_field( $raw_value );
 			}
 
-			// Store the original CFDB7 Id as a hidden meta field.
-			if ( $cfdb7_id ) {
-				$fields['_cfdb7_id'] = (string) $cfdb7_id;
+			$prepared[] = compact( 'row_num', 'source_id', 'date', 'status', 'fields' );
+		}
+
+		// ── Duplicate check: one query for the whole batch ───────────────────
+		if ( $file_utc ) {
+			$pairs = array();
+			foreach ( $prepared as $p ) {
+				$pairs[] = array( 'id' => $p['source_id'], 'date' => $p['date'] );
+			}
+			$existing = EVCF7_Database::existing_source_pairs( $pairs );
+		} else {
+			$existing = array_fill_keys( EVCF7_Database::existing_cfdb7_ids( wp_list_pluck( $prepared, 'source_id' ) ), true );
+		}
+
+		$seen = array(); // Duplicates inside the same file.
+
+		foreach ( $prepared as $p ) {
+			if ( $file_utc ) {
+				// EntryVault file: same Id, same date and same values.
+				$key   = $p['source_id'] . '|' . $p['date'];
+				$print = EVCF7_Database::values_fingerprint( $p['fields'] );
+				$dup   = ( isset( $existing[ $key ] ) && in_array( $print, $existing[ $key ], true ) )
+					|| isset( $seen[ $key . '|' . $print ] );
+				$key  .= '|' . $print;
+			} else {
+				// CFDB7 file: the Id alone (unchanged rule).
+				$key = (string) $p['source_id'];
+				$dup = isset( $existing[ $key ] ) || isset( $seen[ $key ] );
 			}
 
+			if ( $p['source_id'] && $dup ) {
+				++$this->result['skipped'];
+				continue;
+			}
+
+			$fields = $p['fields'];
+
+			if ( $p['source_id'] ) {
+				if ( $file_utc ) {
+					$fields['_evcf7_source_id'] = (string) $p['source_id'];
+				} else {
+					// Store the original CFDB7 Id as a hidden meta field.
+					$fields['_cfdb7_id'] = (string) $p['source_id'];
+				}
+				$seen[ $key ] = true;
+			}
+			$fields[ EVCF7_Dates::UTC_MARKER ] = '1';
+
 			// ── Insert ────────────────────────────────────────────────────────
-			$entry_id = EVCF7_Database::insert_entry( $form_id, $fields, $status, $date );
+			$entry_id = EVCF7_Database::insert_entry( $ctx['form_id'], $fields, $p['status'], $p['date'] );
 
 			if ( $entry_id ) {
 				/**
@@ -294,18 +445,15 @@ class EVCF7_Importer {
 				 *
 				 * @since 1.0.0
 				 * @param int   $entry_id  Newly inserted entry ID.
-				 * @param int   $cfdb7_id  Original CFDB7 Id value (0 if absent).
+				 * @param int   $cfdb7_id  Original Id value from the file (0 if absent).
 				 * @param array $fields    Stored field data.
 				 */
-				do_action( 'evcf7_after_cfdb7_import', $entry_id, $cfdb7_id, $fields );
-				$imported++;
+				do_action( 'evcf7_after_cfdb7_import', $entry_id, $p['source_id'], $fields );
+				++$this->result['imported'];
 			} else {
-				$errors++;
+				++$this->result['errors'];
+				$this->issue( $p['row_num'], __( 'The row could not be saved to the database.', 'entryvault-contact-form-7' ) );
 			}
 		}
-
-		unset( $file ); // release file handle
-
-		return compact( 'imported', 'skipped', 'errors' );
 	}
 }

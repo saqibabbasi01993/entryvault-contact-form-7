@@ -150,36 +150,6 @@ class EVCF7_Database {
 	}
 
 	/**
-	 * Insert a single meta row for an existing entry.
-	 *
-	 * Used internally to store extra data alongside an entry — e.g. the
-	 * mail-delivery status ('_mail_status' => 'mail_sent'|'mail_failed').
-	 * Keys that begin with an underscore are treated as private/internal.
-	 *
-	 * @param int    $entry_id    Entry ID.
-	 * @param string $field_name  Meta key (e.g. '_mail_status').
-	 * @param string $field_value Meta value.
-	 * @return bool True on success, false on failure.
-	 */
-	public static function insert_entry_meta( $entry_id, $field_name, $field_value ) {
-		global $wpdb;
-
-		$mt = $wpdb->prefix . EVCF7_TABLE_META;
-
-		$ok = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $wpdb->insert() is the WordPress API for writes; custom table is not covered by the object cache.
-			$mt,
-			array(
-				'entry_id'    => absint( $entry_id ),
-				'field_name'  => sanitize_text_field( $field_name ),
-				'field_value' => sanitize_textarea_field( (string) $field_value ),
-			),
-			array( '%d', '%s', '%s' )
-		);
-
-		return (bool) $ok;
-	}
-
-	/**
 	 * Update the status of a single entry.
 	 *
 	 * @param int    $entry_id Entry ID.

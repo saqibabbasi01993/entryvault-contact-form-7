@@ -1,10 +1,10 @@
 === EntryVault for Contact Form 7 ===
-Contributors:      saqibabbasi
+Contributors:      skfreelancers, saqibabbasi
 Tags:              contact form 7, cf7, form entries, form submissions, export
 Requires at least: 6.0
-Tested up to:      7.1
+Tested up to:      7.0
 Requires PHP:      7.4
-Stable tag:        1.4.2
+Stable tag:        1.4.0
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -118,16 +118,6 @@ No. Version 1.3.0 is a direct rename/rebrand of "CF7 Entries Manager & Export". 
 6. Settings page.
 
 == Changelog ==
-
-= 1.4.2 =
-* Fixed: Entries are now saved even when email delivery fails (wpcf7_mail_failed hook added), matching CFDB7 behaviour — no submission is ever lost.
-* Improved: Single-entry sidebar now shows Mail Status (Delivered / Failed) and a warning banner for failed-mail entries.
-* Updated: Contributor list updated; Author field corrected.
-
-= 1.4.1 =
-* Fixed: Updated "Tested up to" to WordPress 7.1 to resolve `outdated_tested_upto_header` error on WordPress.org.
-* Improved: Forms landing page now uses full-width layout with WordPress native table styling, no custom CSS.
-* Improved: Entries list toolbar rebuilt using WP native search_box(), tablenav, alignleft/alignright — zero custom styling required.
 
 = 1.4.0 =
 * Fixed: Single-entry detail card now uses inline `style` attributes instead of relying solely on enqueued/inline stylesheets, guaranteeing correct rendering in all hosting environments (including WordPress Playground) regardless of how the CSS pipeline behaves.

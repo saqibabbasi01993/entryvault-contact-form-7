@@ -194,13 +194,58 @@ class EVCF7_List_Table extends WP_List_Table {
 	// ── Display ───────────────────────────────────────────────────────────────
 
 	/**
-	 * Render the complete list table using WP_List_Table's own display()
-	 * which outputs: top tablenav (bulk actions + pagination), the table
-	 * itself with thead/tbody/tfoot, and the bottom tablenav.
-	 * No manual bulk-action or pagination calls needed from the template.
+	 * Render table + pagination only.
+	 * Bulk-action bars are rendered by EVCF7_Admin so they sit in the right
+	 * place relative to the search/export toolbar.
+	 *
+	 * print_column_headers() outputs a bare <tr>...</tr> with no surrounding
+	 * <thead>/<tfoot>. Without an explicit wrapper, browsers insert an
+	 * IMPLICIT <tbody> around each orphan <tr> that appears directly inside
+	 * <table> — producing multiple sibling <tbody> elements (header row,
+	 * #the-list, footer row). This is valid HTML but non-semantic and can
+	 * confuse table-wide selectors. Wrapping explicitly in <thead>/<tfoot>
+	 * avoids that.
 	 */
 	public function display() {
 		wp_nonce_field( 'bulk-entries' );
-		parent::display();
+
+		echo '<table class="wp-list-table widefat fixed striped evcf7-entries-table">';
+		echo '<thead>';
+		$this->print_column_headers();
+		echo '</thead>';
+		echo '<tbody id="the-list">';
+		$this->display_rows_or_placeholder();
+		echo '</tbody>';
+		echo '<tfoot>';
+		$this->print_column_headers( false );
+		echo '</tfoot>';
+		echo '</table>';
+	}
+
+	/** Render the pagination control standalone (called by admin template). */
+	public function render_pagination() {
+		$this->display_tablenav( 'bottom' );
+	}
+
+	/**
+	 * Render the "Bulk actions" dropdown + Apply button.
+	 *
+	 * WP_List_Table::bulk_actions() (which renders the <select name="action"
+	 * / "action2"> dropdown and Apply button using get_bulk_actions()) is
+	 * declared `protected`, so it cannot be called directly from
+	 * EVCF7_Admin::render_entries_page(). This public wrapper exposes it.
+	 *
+	 * @param string $which 'top' or 'bottom'.
+	 * @return void
+	 */
+	public function render_bulk_actions( $which = '' ) {
+		$this->bulk_actions( $which );
+	}
+
+	protected function display_tablenav( $which ) {
+		echo '<div class="tablenav ' . esc_attr( $which ) . '">';
+		echo '<div class="tablenav-pages">';
+		$this->pagination( $which );
+		echo '</div><br class="clear"></div>';
 	}
 }

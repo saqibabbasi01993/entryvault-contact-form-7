@@ -156,15 +156,56 @@ class EVCF7_Database {
 				$values[] = $row[0];
 				$values[] = $row[1];
 			}
-			$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom table, not covered by object cache.
+			$saved = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom table, not covered by object cache.
 				$wpdb->prepare(
 					"INSERT INTO `{$mt}` (entry_id, field_name, field_value) VALUES {$placeholders}", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- {$mt} is a trusted table name (wpdb prefix + plugin constant), not user input; {$placeholders} contains one '(%d,%s,%s)' group per row in $values; PHPCS cannot statically expand this variable.
 					$values
 				)
 			);
+
+			/*
+			 * One value the table cannot hold (for example an emoji in an old
+			 * utf8 table) makes the whole statement fail. Save the fields one
+			 * by one then, so the rest of the submission is never lost
+			 * (since 1.4.5).
+			 */
+			if ( false === $saved ) {
+				foreach ( $chunk as $row ) {
+					self::insert_meta_row_safely( $entry_id, $row[0], $row[1] );
+				}
+			}
 		}
 
 		return $entry_id;
+	}
+
+	/**
+	 * Insert one field; if the database refuses the value, retry with emoji
+	 * written as HTML entities, then with unsupported characters removed.
+	 *
+	 * @since 1.4.5
+	 * @param int    $entry_id Entry ID.
+	 * @param string $name     Sanitized field name.
+	 * @param string $value    Sanitized field value.
+	 * @return bool
+	 */
+	private static function insert_meta_row_safely( $entry_id, $name, $value ) {
+		global $wpdb;
+
+		if ( self::insert_entry_meta( $entry_id, $name, $value ) ) {
+			return true;
+		}
+		if ( self::insert_entry_meta( $entry_id, wp_encode_emoji( $name ), wp_encode_emoji( $value ) ) ) {
+			return true;
+		}
+
+		$mt    = $wpdb->prefix . EVCF7_TABLE_META;
+		$name  = $wpdb->strip_invalid_text_for_column( $mt, 'field_name', $name );
+		$value = $wpdb->strip_invalid_text_for_column( $mt, 'field_value', $value );
+		if ( is_wp_error( $name ) || is_wp_error( $value ) ) {
+			return false;
+		}
+		return self::insert_entry_meta( $entry_id, $name, $value );
 	}
 
 	/**
@@ -605,7 +646,9 @@ class EVCF7_Database {
 	/**
 	 * Distinct visible field names of all entries matching the filters.
 	 * Used by the streamed CSV export to build the header row before the
-	 * first batch is written.
+	 * first batch is written. Compared byte by byte (since 1.4.5): the
+	 * table's collation treats `City` and `city` as equal, which left the
+	 * second field out of the export.
 	 *
 	 * @since 1.4.3
 	 * @param array $args Same filter keys as get_entries().
@@ -618,7 +661,7 @@ class EVCF7_Database {
 		$mt    = $wpdb->prefix . EVCF7_TABLE_META;
 		$where = self::build_where_clause( $args, $mt );
 
-		$query = "SELECT DISTINCT m.field_name FROM `{$mt}` m WHERE LEFT(m.field_name, 1) <> '_' AND m.entry_id IN ( SELECT e.id FROM `{$et}` e" . $where . ' )'; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- {$mt}/{$et} are trusted table names (wpdb prefix + plugin constant); $where is fully pre-escaped via $wpdb->prepare() in build_where_clause().
+		$query = "SELECT DISTINCT CAST( m.field_name AS BINARY ) FROM `{$mt}` m WHERE LEFT(m.field_name, 1) <> '_' AND m.entry_id IN ( SELECT e.id FROM `{$et}` e" . $where . ' )'; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- {$mt}/{$et} are trusted table names (wpdb prefix + plugin constant); $where is fully pre-escaped via $wpdb->prepare() in build_where_clause().
 
 		$names = $wpdb->get_col( $query ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- custom table not covered by object cache; $query is a complete pre-escaped string built above.
 

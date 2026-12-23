@@ -392,11 +392,9 @@ class EVCF7_Admin {
 			$ids = isset( $_POST['entry_ids'] ) ? array_map( 'absint', (array) $_POST['entry_ids'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce already verified above via check_admin_referer().
 			$fid = isset( $_POST['fid'] ) ? self::read_fid( wp_unslash( $_POST['fid'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce already verified above via check_admin_referer(); read_fid() sanitizes.
 
-			if ( ! empty( $ids ) ) {
-				EVCF7_Database::delete_entries( $ids );
-			}
+			$deleted = EVCF7_Database::delete_entries( $ids );
 
-			wp_safe_redirect( add_query_arg( array( 'page' => 'evcf7-entries', 'fid' => $fid, 'deleted' => count( $ids ) ), admin_url( 'admin.php' ) ) );
+			wp_safe_redirect( add_query_arg( array( 'page' => 'evcf7-entries', 'fid' => $fid, 'deleted' => $deleted ), admin_url( 'admin.php' ) ) );
 			exit;
 		}
 	}
@@ -555,13 +553,15 @@ class EVCF7_Admin {
 		$table->prepare_items();
 
 		// Export URLs – each includes its own nonce, verified in EVCF7_Export::handle().
+		// add_query_arg() does not encode values, so a search for "R&D" or "#5"
+		// broke the link (fixed in 1.4.5).
 		$enonce      = wp_create_nonce( 'evcf7_export' );
 		$export_args = array(
 			'_wpnonce'  => $enonce,
 			'fid'       => $fid,
-			's'         => $s,
-			'date_from' => $date_from,
-			'date_to'   => $date_to,
+			's'         => rawurlencode( $s ),
+			'date_from' => rawurlencode( $date_from ),
+			'date_to'   => rawurlencode( $date_to ),
 			'status'    => $status_f,
 		);
 		$csv_url  = add_query_arg( array_merge( $export_args, array( 'evcf7_export' => 'csv' ) ), admin_url( 'admin.php' ) );
@@ -667,7 +667,7 @@ class EVCF7_Admin {
 		}
 
 		$fid        = $fid ? $fid : self::fid_for_form( $entry->form_id );
-		$form_title = self::form_title( $fid );
+		$form_title = self::form_title( $entry->form_id ); // The entry's own form, whatever the URL says (since 1.4.5).
 		$date_text  = EVCF7_Dates::display( $entry->created_at, $entry->fields );
 		$back_url   = admin_url( 'admin.php?page=evcf7-entries&fid=' . $fid );
 		$delete_url = wp_nonce_url(
@@ -706,7 +706,7 @@ class EVCF7_Admin {
 						<!-- Card header -->
 						<div style="display:flex;align-items:center;gap:12px;padding:16px 20px;background:#f6f7f7;border-bottom:1px solid #dcdcde;">
 							<div style="width:36px;height:36px;border-radius:50%;background:#2271b1;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-								<span style="color:#fff;font-size:16px;font-weight:700;line-height:1;"><?php echo esc_html( absint( $fid ) ? self::mb_ucfirst( function_exists( 'mb_substr' ) ? mb_substr( $form_title, 0, 1, 'UTF-8' ) : substr( $form_title, 0, 1 ) ) : '#' ); ?></span>
+								<span style="color:#fff;font-size:16px;font-weight:700;line-height:1;"><?php echo esc_html( absint( $entry->form_id ) ? self::mb_ucfirst( function_exists( 'mb_substr' ) ? mb_substr( $form_title, 0, 1, 'UTF-8' ) : substr( $form_title, 0, 1 ) ) : '#' ); ?></span>
 							</div>
 							<div style="flex:1;min-width:0;">
 								<h2 style="margin:0;font-size:15px;font-weight:600;color:#1d2327;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><?php echo esc_html( $form_title ); ?></h2>

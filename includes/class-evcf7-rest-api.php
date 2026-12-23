@@ -210,7 +210,7 @@ class EVCF7_Rest_API {
 		foreach ( $raw as $row ) {
 			$data[] = array(
 				'form_id'    => (int) $row->form_id,
-				'form_title' => get_the_title( (int) $row->form_id ) ?: '#' . $row->form_id,
+				'form_title' => EVCF7_Export::plain_form_title( (int) $row->form_id ) ?: '#' . $row->form_id,
 				'total'      => (int) $row->total,
 				'unread'     => (int) $row->unread,
 			);

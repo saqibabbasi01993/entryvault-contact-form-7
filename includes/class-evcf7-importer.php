@@ -203,6 +203,8 @@ class EVCF7_Importer {
 			'issues'       => array(),
 			'issues_total' => 0,
 		);
+		$this->encoding_reported = false;
+
 		$source = 'entryvault' === $source ? 'entryvault' : 'cfdb7';
 
 		if ( ! is_readable( $filepath ) ) {
@@ -217,7 +219,7 @@ class EVCF7_Importer {
 		try {
 			$file = new SplFileObject( $filepath, 'r' );
 			$file->setFlags( SplFileObject::READ_CSV | SplFileObject::SKIP_EMPTY | SplFileObject::READ_AHEAD );
-			$file->setCsvControl( ',', '"', '\\' );
+			$file->setCsvControl( ',', '"', self::csv_escape_char( $filepath ) );
 		} catch ( RuntimeException $e ) {
 			return $this->result;
 		}
@@ -233,7 +235,10 @@ class EVCF7_Importer {
 		// Strip UTF-8 BOM (EF BB BF) from the very first field.
 		$raw_headers[0] = preg_replace( '/^\xEF\xBB\xBF/', '', (string) $raw_headers[0] );
 
-		$headers = array_map( 'trim', array_map( 'strval', $raw_headers ) );
+		$headers = array();
+		foreach ( $raw_headers as $raw_header ) {
+			$headers[] = trim( self::unescape_formula( $this->to_utf8( (string) $raw_header, 1 ) ) );
+		}
 
 		// Identify reserved column positions.
 		$cols = array(
@@ -245,13 +250,36 @@ class EVCF7_Importer {
 		// Build index of field columns (everything that is not a reserved col).
 		$reserved   = array( 'Id', 'Date', 'Status' );
 		$field_cols = array(); // col_index => cf7_field_name
+		$mapped     = array();
 		foreach ( $headers as $i => $h ) {
 			if ( in_array( $h, $reserved, true ) ) {
 				continue;
 			}
-			$field_cols[ $i ] = isset( self::$col_map[ $h ] )
+			$mapped[ $i ] = isset( self::$col_map[ $h ] )
 				? self::$col_map[ $h ]
 				: strtolower( str_replace( ' ', '-', $h ) );
+		}
+
+		/*
+		 * Two columns can map to one field name ("City" and "city"). The
+		 * column whose header is exactly the field name takes it; the other
+		 * keeps its header as the field name, so neither value overwrites
+		 * the other (since 1.4.5).
+		 */
+		$taken = array();
+		foreach ( $mapped as $i => $name ) {
+			if ( $headers[ $i ] === $name ) {
+				$taken[ $name ] = $i;
+			}
+		}
+		foreach ( $mapped as $i => $name ) {
+			if ( isset( $taken[ $name ] ) && $taken[ $name ] !== $i && ! isset( $taken[ $headers[ $i ] ] ) ) {
+				$name = $headers[ $i ];
+			}
+			if ( ! isset( $taken[ $name ] ) ) {
+				$taken[ $name ] = $i;
+			}
+			$field_cols[ $i ] = $name;
 		}
 
 		$ctx = array(
@@ -288,6 +316,127 @@ class EVCF7_Importer {
 		unset( $file ); // release file handle
 
 		return $this->result;
+	}
+
+	/**
+	 * Escape character to read a CSV file with: '' for standard CSV, or a
+	 * backslash for files written with PHP's default settings (CFDB7, and
+	 * EntryVault up to 1.4.4).
+	 *
+	 * The two differ only where a backslash stands before a quote. A file
+	 * without that sequence reads the same both ways. Otherwise the file is
+	 * checked: when it is valid standard CSV (every quoted cell closes
+	 * properly and every row has as many cells as the header) it is read as
+	 * such, if not it was written with the backslash.
+	 *
+	 * @since 1.4.5
+	 * @param string $filepath File path.
+	 * @return string '' or '\\'.
+	 */
+	private static function csv_escape_char( $filepath ) {
+		$file  = new SplFileObject( $filepath, 'r' );
+		$found = false;
+		$tail  = '';
+		while ( ! $file->eof() && ! $found ) {
+			$chunk = (string) $file->fread( 65536 );
+			$found = false !== strpos( $tail . $chunk, '\\"' );
+			$tail  = substr( $chunk, -1 );
+		}
+		if ( ! $found ) {
+			return '\\';
+		}
+
+		$file->rewind();
+		$state   = 'start'; // start of a cell | plain | quoted | quote (a quote inside a quoted cell).
+		$cells   = 1;
+		$columns = 0;
+		$empty   = true; // Nothing on this row yet.
+		$first   = true;
+
+		while ( ! $file->eof() ) {
+			$chunk = (string) $file->fread( 65536 );
+			if ( $first ) {
+				$chunk = preg_replace( '/^\xEF\xBB\xBF/', '', $chunk );
+				$first = false;
+			}
+			$length = strlen( $chunk );
+			for ( $i = 0; $i < $length; $i++ ) {
+				if ( 'quoted' === $state ) {
+					$i += strcspn( $chunk, '"', $i );
+					if ( $i < $length ) {
+						$state = 'quote';
+					}
+					continue;
+				}
+				if ( 'plain' === $state ) {
+					$i += strcspn( $chunk, ",\r\n\"", $i );
+					if ( $i >= $length ) {
+						continue;
+					}
+				}
+
+				$char = $chunk[ $i ];
+				if ( '"' === $char ) {
+					if ( 'plain' === $state ) {
+						return '\\';
+					}
+					$state = 'quoted'; // Opening quote, or a doubled quote.
+					$empty = false;
+				} elseif ( ',' === $char ) {
+					++$cells;
+					$state = 'start';
+					$empty = false;
+				} elseif ( "\n" === $char || "\r" === $char ) {
+					if ( ! $empty ) {
+						if ( ! $columns ) {
+							$columns = $cells;
+						} elseif ( $cells !== $columns ) {
+							return '\\';
+						}
+					}
+					$cells = 1;
+					$state = 'start';
+					$empty = true;
+				} elseif ( 'quote' === $state ) {
+					return '\\';
+				} else {
+					$state = 'plain';
+					$empty = false;
+				}
+			}
+		}
+
+		if ( 'quoted' === $state || ( ! $empty && $columns && $cells !== $columns ) ) {
+			return '\\';
+		}
+		return '';
+	}
+
+	/** @var bool Whether the "not UTF-8" note was already added to the report. */
+	private $encoding_reported = false;
+
+	/**
+	 * Return a cell as UTF-8. Excel's plain "CSV" format is saved in
+	 * Windows-1252; such cells were stored empty before 1.4.5, because
+	 * WordPress discards text that is not valid UTF-8.
+	 *
+	 * @since 1.4.5
+	 * @param string $value   Cell text.
+	 * @param int    $row_num CSV row number, for the report.
+	 * @return string
+	 */
+	private function to_utf8( $value, $row_num ) {
+		if ( '' === $value || preg_match( '//u', $value ) ) {
+			return $value;
+		}
+		if ( ! $this->encoding_reported ) {
+			$this->encoding_reported = true;
+			$this->issue( $row_num, __( 'This file is not saved as UTF-8. Its text was read as Windows-1252; please check accented letters in the imported entries.', 'entryvault-contact-form-7' ) );
+		}
+		if ( function_exists( 'mb_convert_encoding' ) ) {
+			return (string) mb_convert_encoding( $value, 'UTF-8', 'Windows-1252' );
+		}
+		return function_exists( 'iconv' ) ? (string) iconv( 'Windows-1252', 'UTF-8//IGNORE', $value ) : $value;
 	}
 
 	/** @var array Running totals of the current import. */
@@ -381,11 +530,18 @@ class EVCF7_Importer {
 				 * sanitize_textarea_field (not wp_kses_post) keeps HTML typed
 				 * into a message as text instead of partially stripping it.
 				 */
+				$raw_value = $this->to_utf8( $raw_value, $row_num );
 				$raw_value = self::unescape_formula( $raw_value );
 				$raw_value = str_replace( "\r\n", "\n", $raw_value );
 				$raw_value = str_replace( "\r", "\n", $raw_value );
 
-				$fields[ $field_name ] = sanitize_textarea_field( $raw_value );
+				$raw_value = sanitize_textarea_field( $raw_value );
+
+				// Two columns with the same header: an empty cell never replaces a value.
+				if ( '' === $raw_value && isset( $fields[ $field_name ] ) ) {
+					continue;
+				}
+				$fields[ $field_name ] = $raw_value;
 			}
 
 			$prepared[] = compact( 'row_num', 'source_id', 'date', 'status', 'fields' );

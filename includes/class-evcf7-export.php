@@ -147,6 +147,18 @@ class EVCF7_Export {
 		return $value;
 	}
 
+	/**
+	 * Form title as plain text for JSON and REST output. get_the_title()
+	 * returns HTML, so "Contact & Sales" came out as "Contact &#038; Sales".
+	 *
+	 * @since 1.4.5
+	 * @param int $form_id Form ID.
+	 * @return string '' when the form does not exist.
+	 */
+	public static function plain_form_title( $form_id ) {
+		return $form_id ? html_entity_decode( get_the_title( $form_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
+	}
+
 	/* -----------------------------------------------------------------------
 	 * CSV output
 	 * -------------------------------------------------------------------- */
@@ -214,6 +226,12 @@ class EVCF7_Export {
 
 		$escape = (bool) apply_filters( 'evcf7_csv_escape_formulas', true );
 
+		// Field names can come from the visitor, so the header row needs the
+		// same protection as the values (since 1.4.5).
+		if ( $escape ) {
+			$header = array_map( array( __CLASS__, 'escape_formula' ), $header );
+		}
+
 		// Send HTTP headers before any output.
 		$filename = 'cf7-entries-' . gmdate( 'Y-m-d' ) . '.csv';
 		header( 'Content-Type: text/csv; charset=utf-8' );
@@ -233,15 +251,23 @@ class EVCF7_Export {
 		// Reason: Writing to php://output (HTTP stream), not a filesystem file.
 		fwrite( $handle, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 
-		// Separator, enclosure and escape passed explicitly: same output as
-		// the PHP defaults, without the PHP 8.4 deprecation notice.
-		fputcsv( $handle, $header, ',', '"', '\\' );
+		/*
+		 * No escape character (since 1.4.5). With PHP's default backslash, a
+		 * quote after a backslash is not doubled, so Excel and Google Sheets
+		 * end the cell there: the columns shift, and the rest of the value
+		 * can start a new cell with a formula. The importer reads both kinds
+		 * of file (see EVCF7_Importer::csv_escape_char()).
+		 */
+		fputcsv( $handle, $header, ',', '"', '' );
 
 		$this->each_entry(
 			$args,
 			function ( $entry ) use ( $handle, $field_names, $escape ) {
+				// A CFDB7 Id is always a number; anything else was not written by the importer.
+				$cfdb7_id = isset( $entry->fields['_cfdb7_id'] ) ? (string) $entry->fields['_cfdb7_id'] : '';
+
 				$row = array(
-					isset( $entry->fields['_cfdb7_id'] ) ? $entry->fields['_cfdb7_id'] : $entry->id,
+					ctype_digit( $cfdb7_id ) ? $cfdb7_id : $entry->id,
 					$entry->created_at,
 					$entry->status,
 				);
@@ -249,7 +275,7 @@ class EVCF7_Export {
 					$value = isset( $entry->fields[ $field ] ) ? $entry->fields[ $field ] : '';
 					$row[] = $escape ? self::escape_formula( $value ) : $value;
 				}
-				fputcsv( $handle, $row, ',', '"', '\\' );
+				fputcsv( $handle, $row, ',', '"', '' );
 			}
 		);
 
@@ -299,7 +325,7 @@ class EVCF7_Export {
 
 				$form_id = (int) $entry->form_id;
 				if ( ! array_key_exists( $form_id, $titles ) ) {
-					$titles[ $form_id ] = get_the_title( $form_id ) ?: null;
+					$titles[ $form_id ] = self::plain_form_title( $form_id ) ?: null;
 				}
 
 				$item = array(

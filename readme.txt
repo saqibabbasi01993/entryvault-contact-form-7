@@ -2,9 +2,9 @@
 Contributors:      saqibabbasi
 Tags:              contact form 7, cf7, form entries, form submissions, export
 Requires at least: 6.0
-Tested up to:      7.1
+Tested up to:      7.2
 Requires PHP:      7.4
-Stable tag:        1.4.4
+Stable tag:        1.4.5
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -133,6 +133,20 @@ No. Version 1.3.0 is a direct rename/rebrand of "CF7 Entries Manager & Export". 
 
 == Changelog ==
 
+= 1.4.5 (December 23, 2026) =
+* Security: Fixed a stored cross-site scripting (XSS) problem. A visitor could send a form with a specially made field name that ran a script when an administrator opened the entries list. Entries already stored are safe to view after the update. Please update as soon as possible.
+* Security: CSV export now also protects the header row and the Id column against spreadsheet formulas, and closes a gap for values that contain a backslash followed by a quote.
+* Security: Visitors can no longer set EntryVault's internal values (such as the CFDB7 Id) through specially made field names.
+* Fixed: Exporting a search that contains characters such as &, # or + now exports the entries shown in the list.
+* Fixed: Two fields whose names differ only in capital letters (for example `City` and `city`) are both exported and both imported.
+* Fixed: Values with backslashes and quotes are written as standard CSV, so columns no longer shift in Excel or Google Sheets, and they import again exactly. CSV files from CFDB7 and from earlier EntryVault versions are still read as before.
+* Fixed: If the database cannot store one character (for example an emoji in an old table), the rest of the submission is still saved.
+* Fixed: Importing a CSV file that is not saved as UTF-8 no longer leaves values with accented letters empty; the import report mentions it.
+* Fixed: Grouped (nested) field values are saved instead of the word "Array".
+* Fixed: Form titles in JSON export and REST API analytics are plain text ("Contact & Sales" instead of "Contact &#038; Sales").
+* Fixed: The entry view always shows the entry's own form, and the bulk delete message shows the number of entries really deleted.
+* Tested with WordPress 7.2.
+
 = 1.4.4 (November 26, 2026) =
 * Fixed: The plugin's stylesheet and script now load on every EntryVault screen (Entries, entry view, Analytics, Import CSV, Settings). Since the rename in 1.3.0 they loaded on the main screen only, so for example the bars on the Analytics page were invisible.
 * Fixed: The "(No form)" row on the main, Analytics and Import screens now opens only the entries that belong to no form (link `fid=none`), instead of every entry. CSV and JSON export from that list contain the same entries.
@@ -203,6 +217,9 @@ No. Version 1.3.0 is a direct rename/rebrand of "CF7 Entries Manager & Export". 
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.4.5 =
+Security release, please update now: fixes a stored XSS problem in the entries list and gaps in the CSV formula protection. Also fixes several export and import problems. Stored entries and settings are not changed.
 
 = 1.4.4 =
 Bug-fix release: styles and scripts load on every EntryVault screen, the "(No form)" list shows only entries without a form, and bulk delete asks for confirmation. No data changes.

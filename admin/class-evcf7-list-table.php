@@ -45,6 +45,13 @@ class EVCF7_List_Table extends WP_List_Table {
 	 */
 	private $meta_cache = array();
 
+	/**
+	 * Column key => field name (see column_key()).
+	 *
+	 * @var string[]
+	 */
+	private $column_fields = array();
+
 	public function __construct( $fid = 0 ) {
 		parent::__construct( array( 'singular' => 'entry', 'plural' => 'entries', 'ajax' => false ) );
 		$this->fid = 'none' === $fid ? 'none' : absint( $fid );
@@ -57,6 +64,21 @@ class EVCF7_List_Table extends WP_List_Table {
 	public function get_per_page() { return $this->per_page; }
 
 	// ── Column definitions ────────────────────────────────────────────────────
+
+	/**
+	 * Column key for a field.
+	 *
+	 * WP_List_Table prints column keys unescaped in id and class attributes,
+	 * and a visitor can send any field name with a submission. Names with
+	 * characters other than letters, digits, "_" and "-" therefore get a
+	 * neutral key (since 1.4.5). All other keys are the same as before.
+	 *
+	 * @param string $field Field name.
+	 * @return string
+	 */
+	private static function column_key( $field ) {
+		return preg_match( '/^[A-Za-z0-9_-]+$/D', $field ) ? 'field_' . $field : 'field_x_' . md5( $field );
+	}
 
 	public function get_columns() {
 		$standard_labels = array(
@@ -75,7 +97,13 @@ class EVCF7_List_Table extends WP_List_Table {
 			$label = isset( $standard_labels[ $field ] )
 			         ? $standard_labels[ $field ]
 			         : ucwords( str_replace( array( '-', '_' ), ' ', $field ) );
-			$cols[ 'field_' . $field ] = $label;
+			$field = (string) $field;
+			$key   = self::column_key( $field );
+
+			$this->column_fields[ $key ] = $field;
+
+			// WP_List_Table prints the label as HTML.
+			$cols[ $key ] = esc_html( $label );
 		}
 		$cols['created_at'] = __( 'Date', 'entryvault-contact-form-7' );
 		return $cols;
@@ -187,7 +215,7 @@ class EVCF7_List_Table extends WP_List_Table {
 			return isset( $item->$col ) ? esc_html( $item->$col ) : '—';
 		}
 
-		$field = substr( $col, 6 ); // strip 'field_'
+		$field = isset( $this->column_fields[ $col ] ) ? $this->column_fields[ $col ] : substr( $col, 6 );
 		$value = isset( $this->meta_cache[ (int) $item->id ][ $field ] )
 		         ? $this->meta_cache[ (int) $item->id ][ $field ]
 		         : '';

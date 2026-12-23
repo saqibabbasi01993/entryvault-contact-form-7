@@ -118,19 +118,39 @@ class EVCF7_Hooks {
 			return;
 		}
 
-		// Remove internal CF7 fields (those prefixed with an underscore).
+		/*
+		 * Remove internal fields (those prefixed with an underscore).
+		 *
+		 * Contact Form 7 passes on every POST key the visitor sent, not only
+		 * the fields of the form. The name is therefore checked in the form in
+		 * which it will be stored (since 1.4.5): a name such as
+		 * "<b>_cfdb7_id" becomes "_cfdb7_id" when it is sanitized, so checking
+		 * only the raw name let a visitor write EntryVault's internal keys.
+		 */
 		$fields = array_filter(
 			$raw_data,
 			static function ( $key ) {
-				return strpos( $key, '_' ) !== 0;
+				$stored = sanitize_text_field( (string) $key );
+				return '' !== $stored && 0 !== strpos( $stored, '_' ) && 0 !== strpos( (string) $key, '_' );
 			},
 			ARRAY_FILTER_USE_KEY
 		);
 
 		// Flatten array values (e.g. checkbox groups) to comma-separated strings.
+		// Nested arrays are flattened too (since 1.4.5; they were stored as "Array").
 		$fields = array_map(
 			static function ( $value ) {
-				return is_array( $value ) ? implode( ', ', $value ) : $value;
+				if ( ! is_array( $value ) ) {
+					return $value;
+				}
+				$parts = array();
+				array_walk_recursive(
+					$value,
+					static function ( $part ) use ( &$parts ) {
+						$parts[] = is_scalar( $part ) ? (string) $part : '';
+					}
+				);
+				return implode( ', ', $parts );
 			},
 			$fields
 		);
